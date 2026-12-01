@@ -242,6 +242,8 @@ function genCmll(opts) {
   // LSE をかき混ぜた後、コーナーを揃った向きに戻しておく
   const align = AUFS.find((a) => C.isSolvedAt(C.applyAlg(C.solved(), [...lse, ...parse(a)]), UC));
   const setup = [...lse, ...parse(align)];
+  // CMLL後のAUF: 手順を回した後のコーナーがずれた状態で終わるようにする
+  if (opts.postAuf) setup.push(...parse(pick(AUFS)));
   if (opts.auf === 'random') {
     setup.push(...target.inv, ...parse(pick(AUFS)));
   } else {
@@ -412,6 +414,43 @@ function genCmllEo(opts) {
     alg,
     eoAnswers,
     explain: `${p.explain} → 揃っていないエッジ: ${detail}`,
+  };
+}
+
+// CMLL後のAUF: 手順を回した後、FB の L 面と同じ色の U 面コーナーのステッカーが F / R / B / L のどの面にあるか
+// AUF 固定: 手順をそのまま回す。AUF ランダム: 正解の AUF(対称なケースでは複数)ごとに答えの面を求める
+// 最後の AUF: 答えの面が L ならなし、F なら U、R なら U2、B なら U'
+export const AFTER_AUF = { L: '', F: 'U', R: 'U2', B: "U'" };
+export function lFaceOfU(colors) {
+  const lc = colors[4 * 9 + 4];
+  const st = UC.find((i) => colors[i] === lc && C.STICKERS[i].face !== 0);
+  return st == null ? null : C.FACES[C.STICKERS[st].face];
+}
+function genCmllAfterAuf(opts) {
+  const p = genCmll({ ...opts, postAuf: true });
+  const alg = p.choices[p.answer].label;
+  const aufs = opts.auf === 'random' ? p.aufAnswers : [''];
+  const eoAnswers = aufs.map((a) => {
+    let after = C.applyAlg(C.applyAlg(p.colors, parse(a)), alg);
+    const q = f2bRotation(after);
+    if (q && q.length) after = C.applyAlg(after, q);
+    return { auf: a, face: lFaceOfU(after), after: after.join('') };
+  });
+  const fmt = (f) => `${f}面(最後のAUF ${AFTER_AUF[f] || 'なし'})`;
+  const detail = opts.auf === 'random'
+    ? eoAnswers.map((e) => `${e.auf || 'AUFなし'}: ${fmt(e.face)}`).join(' / ')
+    : fmt(eoAnswers[0].face);
+  return {
+    ...p,
+    drill: opts.auf === 'random' ? 'cmllAfterAuf' : 'cmllAfter',
+    prompt: opts.auf === 'random'
+      ? 'AUFと、CMLL後にL面色のU面コーナーステッカーがある面を選択'
+      : 'CMLL後、L面色のU面コーナーステッカーはどの面?',
+    alg,
+    eoAnswers,
+    faceAns: true,
+    lColor: p.colors[4 * 9 + 4],
+    explain: `${p.explain} → L面色のステッカー: ${detail}`,
   };
 }
 
@@ -966,6 +1005,8 @@ export const DRILLS = {
   cmllEo: { name: 'CMLL→EO', full: 'CMLL後のEO', gen: (o) => genCmllEo({ ...o, auf: 'none' }), view: [-35, -30] },
   cmllEoAuf: { name: 'CMLL→EO+AUF', full: 'CMLL後のEO(AUFランダム)', gen: (o) => genCmllEo({ ...o, auf: 'random' }), view: [-35, -30] },
   cmllAuf: { name: 'CMLL+AUF', full: 'CMLL(AUFランダム)', gen: (o) => genCmll({ ...o, auf: 'random' }), view: [-35, -30] },
+  cmllAfter: { name: 'CMLL後のAUF', full: 'CMLL後のAUF', gen: (o) => genCmllAfterAuf({ ...o, auf: 'none' }), view: [-35, -30] },
+  cmllAfterAuf: { name: 'CMLL後のAUF(前AUFあり)', full: 'CMLL後のAUF(AUFランダム)', gen: (o) => genCmllAfterAuf({ ...o, auf: 'random' }), view: [-35, -30] },
   cmllSolve: { name: 'CMLL揃え', full: 'CMLLをキューブで揃える', gen: (o) => genCmllSolve({ ...o, auf: 'none' }), view: [-35, -30] },
   cmllSolveAuf: { name: 'CMLL揃え+AUF', full: 'CMLLをキューブで揃える(AUFランダム)', gen: (o) => genCmllSolve({ ...o, auf: 'random' }), view: [-35, -30] },
   sbSolve: { name: 'SB手順入力', full: 'SBのsquareを手順で', gen: genSbSolve, view: [-28, -35], noSlot: true },
