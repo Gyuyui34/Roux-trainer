@@ -431,7 +431,9 @@ export function faceOfColorU(colors, col) {
 // 面 face にあるステッカーを面 target に持っていく AUF
 export const aufToward = (face, target) => AUFS[(RING.indexOf(target) - RING.indexOf(face) + 4) % 4];
 function genCmllAfterAuf(opts) {
-  const target = AFTER_TARGETS.includes(opts.target) ? opts.target : 'L';
+  // target は面 1 つか、面の配列(配列ならその中からランダム)
+  const cand = (Array.isArray(opts.target) ? opts.target : [opts.target]).filter((f) => AFTER_TARGETS.includes(f));
+  const target = cand.length ? pick(cand) : 'L';
   const p = genCmll({ ...opts, postAuf: true });
   const alg = p.choices[p.answer].label;
   const col = p.colors[centerOf(target)];

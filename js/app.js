@@ -52,6 +52,11 @@ function kbdOf(m) {
   return k ? `<kbd class="kbd">${k}</kbd>` : '';
 }
 const KIND_LABEL = { alg: '手順を当てる', eo: 'CMLL後のEO', after: 'CMLL後のAUF', solve: 'キューブで揃える' };
+// CMLL後のAUF: 答える色(複数選んだら 1 問ごとにその中からランダム)
+const afterTargetsOf = (cfg) => {
+  const t = (cfg.afterTargets || [cfg.afterTarget || 'L']).filter((f) => ['L', 'F', 'R', 'B'].includes(f));
+  return t.length ? t : ['L'];
+};
 // CMLL後のAUF: 答えの面(上から見た図の配置)とキー
 const FACE_CELLS = [['B', '後'], ['L', '左'], ['R', '右'], ['F', '前']];
 const FACE_KEYS = { B: ['W'], L: ['A'], R: ['D'], F: ['S'] };
@@ -304,13 +309,13 @@ function renderHome() {
       <div class="opt"><span class="sub">手順</span>
         <div class="chips" id="slothome">${Object.entries(SLOT_NAMES).map(([k, v]) => `<button class="chip ${d.settings.algSlot === k ? 'on' : ''}" data-slot="${k}">${v}</button>`).join('')}</div></div>
       ${cfg.kind === 'after' ? `<div class="opt"><span class="sub">答える色</span>
-        <div class="chips" id="aftertarget">${AFTER_TARGETS.map((f) => `<button class="chip ${(cfg.afterTarget || 'L') === f ? 'on' : ''}" data-target="${f}">${f}面色(${COLOR_JA[schemeFor(d.settings.up, d.settings.front)[FACES.indexOf(f)]]})</button>`).join('')}</div></div>` : ''}
+        <div class="chips" id="aftertarget">${AFTER_TARGETS.map((f) => `<button class="chip ${afterTargetsOf(cfg).includes(f) ? 'on' : ''}" data-target="${f}">${f}面色(${COLOR_JA[schemeFor(d.settings.up, d.settings.front)[FACES.indexOf(f)]]})</button>`).join('')}</div></div>` : ''}
       <div class="opt"><span class="sub">出題モード</span>
         <div class="chips" id="aufmode">${Object.entries(AUF_LABEL).map(([k, v]) => `<button class="chip ${cfg.auf === k ? 'on' : ''}" data-auf="${k}">${v}</button>`).join('')}</div></div>
       <div class="sub" style="margin:-4px 0 12px">${cfg.kind === 'solve'
         ? `キーボードでバーチャルキューブを回してCMLLを揃えます(キー割り当ては csTimer と同じ)。${cfg.auf === 'random' ? '向きがランダムに変わるので、手順の前のAUFも自分で回します。' : '手順表の手順をそのままかけられる向きで出題します。'}F2Bを崩さずに4つのコーナーが揃えば完了です(最後のAUF・M列のずれ・持ち替えは問いません)。`
         : cfg.kind === 'after'
-        ? `${cfg.auf === 'random' ? '向きがランダムに変わります。手順の前のAUFを選び、' : ''}手順表の手順を回した後、${(cfg.afterTarget || 'L') === 'L' ? 'FBのL面' : `${cfg.afterTarget}面のセンター`}と同じ色のU面コーナーのステッカーが前・右・後・左のどの面にあるか(=最後のAUF)を答えます。`
+        ? `${cfg.auf === 'random' ? '向きがランダムに変わります。手順の前のAUFを選び、' : ''}手順表の手順を回した後、${afterTargetsOf(cfg).length > 1 ? `選んだ色(${afterTargetsOf(cfg).join('・')}面色から1問ごとにランダム)` : afterTargetsOf(cfg)[0] === 'L' ? 'FBのL面と同じ色' : `${afterTargetsOf(cfg)[0]}面のセンターと同じ色`}のU面コーナーのステッカーが前・右・後・左のどの面にあるか(=最後のAUF)を答えます。`
         : cfg.kind === 'eo'
         ? (cfg.auf === 'random' ? '向きがランダムに変わります。手順の前のAUFを選び、手順表の手順を回した後に向きが揃っていないLSEのエッジをすべて選びます。' : '手順表の手順を回した後、向きが揃っていないLSEのエッジをすべて選びます。')
         : (cfg.auf === 'random' ? '向きがランダムに変わります。手順の前のAUFも選んで答えます。' : '手順表の手順をそのままかけられる向きで出題します。')}</div>
@@ -319,7 +324,7 @@ function renderHome() {
       <button class="btn" id="pickcases" style="margin:10px 0 0;padding:11px;font-size:15px">ケースを個別に選ぶ<small>選択中 ${nSel} / 42 ケース</small></button>
       <label class="set" style="border:0;padding-bottom:0"><span>苦手なケースを多めに出す<br><span class="sub">正答率が低いケースほど出やすくなります</span></span><input type="checkbox" id="weak" ${cfg.weak ? 'checked' : ''}></label>`}
     </div>
-    <div class="hgo">${isSearch ? '<button class="btn primary" id="go-search">🔍 検索をはじめる<small>SB 検索 ・ キューブをタップしてケースを指定</small></button>' : isLearn ? `<button class="btn primary" id="go-learn">ケース一覧を見る<small>SB 学習 ・ ${SQ_LABEL[cfg.sbSide]} ・ ${cfg.sbBy === 'dr' ? pieceLabel(cfg) : `${cfg.sbMetric === 'qstm' ? 'QSTM ' : ''}${sbLenLabel(cfg)}`} ・ ${learnList(cfg).length}ケース</small></button>` : `    <button class="btn primary" id="go-practice">練習スタート<small>${isEo ? `${kit.name} ・ ${lseEoLabel(cfg)}` : isSolve ? `SB 手順入力 ・ ${cfg.sbSide === 'both' ? 'Front/Backの短い方' : SQ_LABEL[cfg.sbSide]} ・ ${cfg.sbBy === 'dr' ? pieceLabel(cfg) : `${cfg.sbMetric === 'qstm' ? 'QSTM ' : ''}${sbLenLabel(cfg)}`}` : isSb ? `SB 手数当て ・ ${sqQ ? 'QSTM ' : ''}${sbMin === sbMax ? `${sbMin}手` : `${sbMin}〜${sbMax}手`}` : `${cfg.kind === 'eo' ? 'CMLL後のEO' : cfg.kind === 'after' ? `CMLL後のAUF(${cfg.afterTarget || 'L'}面色)` : cfg.kind === 'solve' ? 'CMLLを揃える' : 'CMLL'} ・ ${AUF_LABEL[cfg.auf]} ・ ${esc(setsLabel)} ・ ${SLOT_NAMES[d.settings.algSlot]}手順`}</small></button>
+    <div class="hgo">${isSearch ? '<button class="btn primary" id="go-search">🔍 検索をはじめる<small>SB 検索 ・ キューブをタップしてケースを指定</small></button>' : isLearn ? `<button class="btn primary" id="go-learn">ケース一覧を見る<small>SB 学習 ・ ${SQ_LABEL[cfg.sbSide]} ・ ${cfg.sbBy === 'dr' ? pieceLabel(cfg) : `${cfg.sbMetric === 'qstm' ? 'QSTM ' : ''}${sbLenLabel(cfg)}`} ・ ${learnList(cfg).length}ケース</small></button>` : `    <button class="btn primary" id="go-practice">練習スタート<small>${isEo ? `${kit.name} ・ ${lseEoLabel(cfg)}` : isSolve ? `SB 手順入力 ・ ${cfg.sbSide === 'both' ? 'Front/Backの短い方' : SQ_LABEL[cfg.sbSide]} ・ ${cfg.sbBy === 'dr' ? pieceLabel(cfg) : `${cfg.sbMetric === 'qstm' ? 'QSTM ' : ''}${sbLenLabel(cfg)}`}` : isSb ? `SB 手数当て ・ ${sqQ ? 'QSTM ' : ''}${sbMin === sbMax ? `${sbMin}手` : `${sbMin}〜${sbMax}手`}` : `${cfg.kind === 'eo' ? 'CMLL後のEO' : cfg.kind === 'after' ? `CMLL後のAUF(${afterTargetsOf(cfg).join('・')}面色)` : cfg.kind === 'solve' ? 'CMLLを揃える' : 'CMLL'} ・ ${AUF_LABEL[cfg.auf]} ・ ${esc(setsLabel)} ・ ${SLOT_NAMES[d.settings.algSlot]}手順`}</small></button>
     <div class="row" style="gap:10px">
       <button class="btn blue" id="go-test" style="flex:1">⏱ テスト<small>${cfg.testN}問タイムアタック</small></button>
       <button class="btn" id="go-review" style="flex:1" ${reviewN ? '' : 'disabled'}>🔁 復習<small>間違えた問題 ${reviewN}</small></button>
@@ -465,7 +470,14 @@ function renderHome() {
   app.querySelector('#slothome').onclick = (e) => { const b = e.target.closest('[data-slot]'); if (b) { S.updateSettings({ algSlot: b.dataset.slot }); renderHome(); } };
   app.querySelector('#kind').onclick = (e) => { const b = e.target.closest('[data-kind]'); if (b) update({ kind: b.dataset.kind }); };
   const atEl = app.querySelector('#aftertarget');
-  if (atEl) atEl.onclick = (e) => { const b = e.target.closest('[data-target]'); if (b) update({ afterTarget: b.dataset.target }); };
+  if (atEl) atEl.onclick = (e) => { const b = e.target.closest('[data-target]'); if (!b) return;
+    // 複数選べる。最後の 1 つは外せない
+    const cur = afterTargetsOf(practiceCfg());
+    const f = b.dataset.target;
+    const next = cur.includes(f) ? cur.filter((x) => x !== f) : [...cur, f];
+    if (!next.length) { toast('色は1つ以上選んでください'); return; }
+    update({ afterTargets: ['L', 'F', 'R', 'B'].filter((x) => next.includes(x)) });
+  };
   app.querySelector('#weak').onchange = (e) => update({ weak: e.target.checked });
 }
 
@@ -604,7 +616,7 @@ function genOpts(cfg) {
   if (cfg.menu === 'sb') return cfg.sbSqMetric === 'qstm' ? { minLen: cfg.sbMinQ, maxLen: cfg.sbMaxQ, metric: 'qstm' } : { minLen: cfg.sbMin, maxLen: cfg.sbMax };
   if (cfg.caseNo != null) return { side: cfg.sbSide, caseNo: cfg.caseNo };
   if (cfg.menu === 'sbSolve') return cfg.sbBy === 'dr' ? pieceCond(cfg) : { len: sbLenOf(cfg), lenMax: sbLenMaxOf(cfg), side: cfg.sbSide, metric: cfg.sbMetric };
-  return { sets: cfg.sets, only: selectedCases(cfg).map((c) => c.name), stats: cfg.weak ? (S.get().caseStats[drillOf(cfg)] || {}) : null, algOf, target: cfg.afterTarget };
+  return { sets: cfg.sets, only: selectedCases(cfg).map((c) => c.name), stats: cfg.weak ? (S.get().caseStats[drillOf(cfg)] || {}) : null, algOf, target: afterTargetsOf(cfg) };
 }
 
 function startQuiz(mode, override = null) {
@@ -618,7 +630,7 @@ function startQuiz(mode, override = null) {
     const pool = selectedCases(cfg);
     const seq = [];
     while (seq.length < cfg.testN) seq.push(...[...pool].sort(() => Math.random() - 0.5));
-    quiz.problems = seq.slice(0, cfg.testN).map((c) => ({ ...generate(baseDrill(quiz.drill), { sets: cfg.sets, forceCase: c.name, algOf, target: cfg.afterTarget }), drill: quiz.drill }));
+    quiz.problems = seq.slice(0, cfg.testN).map((c) => ({ ...generate(baseDrill(quiz.drill), { sets: cfg.sets, forceCase: c.name, algOf, target: afterTargetsOf(cfg) }), drill: quiz.drill }));
     quiz.total = cfg.testN;
     quiz.cfgKey = pool.length === CMLL_CASES.length ? 'all'
       : (cfg.excluded || []).length ? `cases:${pool.map((c) => c.name).join(',')}` : cfg.sets.join(',');
