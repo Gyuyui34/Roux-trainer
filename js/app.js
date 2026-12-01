@@ -57,11 +57,11 @@ const afterTargetsOf = (cfg) => {
   const t = (cfg.afterTargets || [cfg.afterTarget || 'L']).filter((f) => ['L', 'F', 'R', 'B'].includes(f));
   return t.length ? t : ['L'];
 };
-// CMLL後のAUF: 出題する最後の AUF(複数選択、既定は 4 つ全部)
-const FINAL_AUFS = ['', 'U', 'U2', "U'"];
-const finalAufsOf = (cfg) => {
-  const a = (cfg.afterAufs || FINAL_AUFS).filter((x) => FINAL_AUFS.includes(x));
-  return a.length ? a : FINAL_AUFS;
+// CMLL後のAUF(AUFランダム): 出題する手順の前の AUF(複数選択、既定は 4 つ全部)
+const PRE_AUFS = ['', 'U', 'U2', "U'"];
+const preAufsOf = (cfg) => {
+  const a = (cfg.afterPreAufs || PRE_AUFS).filter((x) => PRE_AUFS.includes(x));
+  return a.length ? a : PRE_AUFS;
 };
 // CMLL後のAUF: 答えの面(上から見た図の配置)とキー
 const FACE_CELLS = [['B', '後'], ['L', '左'], ['R', '右'], ['F', '前']];
@@ -316,10 +316,10 @@ function renderHome() {
         <div class="chips" id="slothome">${Object.entries(SLOT_NAMES).map(([k, v]) => `<button class="chip ${d.settings.algSlot === k ? 'on' : ''}" data-slot="${k}">${v}</button>`).join('')}</div></div>
       ${cfg.kind === 'after' ? `<div class="opt"><span class="sub">答える色</span>
         <div class="chips" id="aftertarget">${AFTER_TARGETS.map((f) => `<button class="chip ${afterTargetsOf(cfg).includes(f) ? 'on' : ''}" data-target="${f}">${f}面色(${COLOR_JA[schemeFor(d.settings.up, d.settings.front)[FACES.indexOf(f)]]})</button>`).join('')}</div></div>` : ''}
-      ${cfg.kind === 'after' ? `<div class="opt"><span class="sub">出題する最後のAUF</span>
-        <div class="chips" id="afteraufs">${FINAL_AUFS.map((a) => `<button class="chip ${finalAufsOf(cfg).includes(a) ? 'on' : ''}" data-fa="${a}">${a || 'なし'}</button>`).join('')}</div></div>` : ''}
       <div class="opt"><span class="sub">出題モード</span>
         <div class="chips" id="aufmode">${Object.entries(AUF_LABEL).map(([k, v]) => `<button class="chip ${cfg.auf === k ? 'on' : ''}" data-auf="${k}">${v}</button>`).join('')}</div></div>
+      ${cfg.kind === 'after' && cfg.auf === 'random' ? `<div class="opt"><span class="sub">手順の前のAUF</span>
+        <div class="chips" id="afteraufs">${PRE_AUFS.map((a) => `<button class="chip ${preAufsOf(cfg).includes(a) ? 'on' : ''}" data-fa="${a}">${a || 'なし'}</button>`).join('')}</div></div>` : ''}
       <div class="sub" style="margin:-4px 0 12px">${cfg.kind === 'solve'
         ? `キーボードでバーチャルキューブを回してCMLLを揃えます(キー割り当ては csTimer と同じ)。${cfg.auf === 'random' ? '向きがランダムに変わるので、手順の前のAUFも自分で回します。' : '手順表の手順をそのままかけられる向きで出題します。'}F2Bを崩さずに4つのコーナーが揃えば完了です(最後のAUF・M列のずれ・持ち替えは問いません)。`
         : cfg.kind === 'after'
@@ -481,11 +481,11 @@ function renderHome() {
   if (faEl) faEl.onclick = (e) => {
     const b = e.target.closest('[data-fa]');
     if (!b) return;
-    const cur = finalAufsOf(practiceCfg());
+    const cur = preAufsOf(practiceCfg());
     const a = b.dataset.fa;
     const next = cur.includes(a) ? cur.filter((x) => x !== a) : [...cur, a];
     if (!next.length) { toast('AUFは1つ以上選んでください'); return; }
-    update({ afterAufs: FINAL_AUFS.filter((x) => next.includes(x)) });
+    update({ afterPreAufs: PRE_AUFS.filter((x) => next.includes(x)) });
   };
   const atEl = app.querySelector('#aftertarget');
   if (atEl) atEl.onclick = (e) => { const b = e.target.closest('[data-target]'); if (!b) return;
@@ -634,7 +634,7 @@ function genOpts(cfg) {
   if (cfg.menu === 'sb') return cfg.sbSqMetric === 'qstm' ? { minLen: cfg.sbMinQ, maxLen: cfg.sbMaxQ, metric: 'qstm' } : { minLen: cfg.sbMin, maxLen: cfg.sbMax };
   if (cfg.caseNo != null) return { side: cfg.sbSide, caseNo: cfg.caseNo };
   if (cfg.menu === 'sbSolve') return cfg.sbBy === 'dr' ? pieceCond(cfg) : { len: sbLenOf(cfg), lenMax: sbLenMaxOf(cfg), side: cfg.sbSide, metric: cfg.sbMetric };
-  return { sets: cfg.sets, only: selectedCases(cfg).map((c) => c.name), stats: cfg.weak ? (S.get().caseStats[drillOf(cfg)] || {}) : null, algOf, target: afterTargetsOf(cfg), finalAufs: finalAufsOf(cfg) };
+  return { sets: cfg.sets, only: selectedCases(cfg).map((c) => c.name), stats: cfg.weak ? (S.get().caseStats[drillOf(cfg)] || {}) : null, algOf, target: afterTargetsOf(cfg), preAufs: preAufsOf(cfg) };
 }
 
 function startQuiz(mode, override = null) {
@@ -648,7 +648,7 @@ function startQuiz(mode, override = null) {
     const pool = selectedCases(cfg);
     const seq = [];
     while (seq.length < cfg.testN) seq.push(...[...pool].sort(() => Math.random() - 0.5));
-    quiz.problems = seq.slice(0, cfg.testN).map((c) => ({ ...generate(baseDrill(quiz.drill), { sets: cfg.sets, forceCase: c.name, algOf, target: afterTargetsOf(cfg), finalAufs: finalAufsOf(cfg) }), drill: quiz.drill }));
+    quiz.problems = seq.slice(0, cfg.testN).map((c) => ({ ...generate(baseDrill(quiz.drill), { sets: cfg.sets, forceCase: c.name, algOf, target: afterTargetsOf(cfg), preAufs: preAufsOf(cfg) }), drill: quiz.drill }));
     quiz.total = cfg.testN;
     quiz.cfgKey = pool.length === CMLL_CASES.length ? 'all'
       : (cfg.excluded || []).length ? `cases:${pool.map((c) => c.name).join(',')}` : cfg.sets.join(',');
