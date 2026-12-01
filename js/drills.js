@@ -430,7 +430,14 @@ export function faceOfColorU(colors, col) {
 }
 // 面 face にあるステッカーを面 target に持っていく AUF
 export const aufToward = (face, target) => AUFS[(RING.indexOf(target) - RING.indexOf(face) + 4) % 4];
+// opts.finalAufs: 出題する最後の AUF(答えの面から指定した面に持っていく AUF)を絞る。合うまで作り直す
 function genCmllAfterAuf(opts) {
+  const allow = Array.isArray(opts.finalAufs) && opts.finalAufs.length ? opts.finalAufs.filter((a) => AUFS.includes(a)) : null;
+  let p = genCmllAfterAuf1(opts);
+  for (let i = 0; allow && allow.length && i < 60 && !allow.includes(p.finalAuf); i++) p = genCmllAfterAuf1(opts);
+  return p;
+}
+function genCmllAfterAuf1(opts) {
   // target は面 1 つか、面の配列(配列ならその中からランダム)
   const cand = (Array.isArray(opts.target) ? opts.target : [opts.target]).filter((f) => AFTER_TARGETS.includes(f));
   const target = cand.length ? pick(cand) : 'L';
@@ -459,6 +466,7 @@ function genCmllAfterAuf(opts) {
     eoAnswers,
     faceAns: true,
     target,
+    finalAuf: aufToward(eoAnswers[0].face, target),
     lColor: col,
     explain: `${p.explain} → ${name}のステッカー: ${detail}`,
   };

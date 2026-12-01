@@ -82,6 +82,11 @@ console.log('auf modes checked');
       faces[e.face] = (faces[e.face] || 0) + 1;
     }
   }
+  // 最後の AUF を絞ると、その AUF だけ出る
+  for (let i = 0; i < 80; i++) {
+    const p = generate(i % 2 ? 'cmllAfterAuf' : 'cmllAfter', { target: ['L', 'F', 'R', 'B'][i % 4], finalAufs: ["U'"] });
+    check(p.finalAuf === "U'", `after finalAufs ${p.finalAuf}`);
+  }
   // 複数の色を渡すとその中から選ばれる
   const got = new Set(Array.from({ length: 60 }, () => generate('cmllAfter', { target: ['F', 'B'] }).target));
   check(got.size === 2 && got.has('F') && got.has('B'), `after multi targets ${[...got]}`);
