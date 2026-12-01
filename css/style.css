@@ -95,6 +95,9 @@ h2 { font-size: 16px; margin: 20px 0 8px; color: var(--sub); font-weight: 600; }
 .cube3d { position: relative; transform-style: preserve-3d; }
 .tile { position: absolute; background: #0b0b0d; padding: 5%; box-sizing: border-box; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
 .tile .sticker { width: 100%; height: 100%; }
+/* ステッカーの表面の文字(CMLL後の UL/UR の L / R) */
+.tile .sticker[data-lab] { container-type: size; display: flex; align-items: center; justify-content: center; }
+.tile .sticker[data-lab]::after { content: attr(data-lab); font: 900 62cqh/1 system-ui, sans-serif; color: #111; text-shadow: 0 0 3px rgba(255,255,255,.9); }
 /* CMLL後のAUF: L面色の U面コーナーステッカーを強調 */
 .tile .sticker.emph { outline: 3px solid #fff; outline-offset: -3px; box-shadow: 0 0 10px 3px rgba(255,255,255,.85); animation: emph 1.1s ease-in-out infinite alternate; }
 @keyframes emph { from { filter: brightness(1); } to { filter: brightness(1.35); } }

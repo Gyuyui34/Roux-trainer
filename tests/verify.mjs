@@ -105,6 +105,10 @@ for (let i = 0; i < 300; i++) {
     check(has(e.ul, [0, 4]) && has(e.ur, [0, 1]) && e.ul !== e.ur, `edge pos ${e.ul} ${e.ur}`);
   }
 }
+for (let i = 0; i < 60; i++) {
+  const p = generate('cmllEdgeAuf', { preAufs: ['U2'], distinct: false });
+  check(p.preAnswers.includes('U2') && p.distinct === false, 'edge preAufs/distinct');
+}
 console.log('cmll edge checked');
 
 // CMLL→EO: 揃っていないエッジの数は偶数。判定は eoDone と一致(0 個 ⇔ EO 完成)

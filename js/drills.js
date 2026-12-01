@@ -493,8 +493,20 @@ export function ulurStickers(colors) {
   }
   return out;
 }
+// UL エッジのステッカーに L、UR エッジに R の文字(番号→文字)
+export function ulurLabels(colors) {
+  const m = new Map();
+  for (const [name, cols] of Object.entries(EDGE_COLORS)) {
+    const pos = edgePosOf(colors, cols);
+    if (pos) for (const i of C.piecesStickers([pos])) m.set(i, name[1]);
+  }
+  return m;
+}
 function genCmllEdge(opts) {
-  const p = genCmll(opts);
+  // 手順の前の AUF の絞り込み(CMLL後のAUF と同じ)
+  const allow = opts.auf === 'random' && Array.isArray(opts.preAufs) && opts.preAufs.length ? opts.preAufs.filter((a) => AUFS.includes(a)) : null;
+  let p = genCmll(opts);
+  for (let i = 0; i < 80 && allow && allow.length && !p.aufAnswers.some((a) => allow.includes(a)); i++) p = genCmll(opts);
   const alg = p.choices[p.answer].label;
   const aufs = opts.auf === 'random' ? p.aufAnswers : [''];
   const eoAnswers = aufs.map((a) => {
@@ -511,11 +523,13 @@ function genCmllEdge(opts) {
     ...p,
     drill: opts.auf === 'random' ? 'cmllEdgeAuf' : 'cmllEdge',
     prompt: opts.auf === 'random'
-      ? '手順の前のAUFも含めてCMLLを回した後、ULエッジとURエッジはどこ?'
-      : 'CMLLを回した後、ULエッジとURエッジはどこ?',
+      ? `手順の前のAUFも含めてCMLLを回した後、ULエッジとURエッジ${opts.distinct === false ? 'の2つ' : ''}はどこ?`
+      : `CMLLを回した後、ULエッジとURエッジ${opts.distinct === false ? 'の2つ' : ''}はどこ?`,
     alg,
     eoAnswers,
     edgeAns: true,
+    // distinct=false: UL と UR を区別せず、2 つの位置だけ答える
+    distinct: opts.distinct !== false,
     preAnswers: p.aufAnswers,
     aufAnswers: null,
     explain: `${p.explain} → ${detail}`,

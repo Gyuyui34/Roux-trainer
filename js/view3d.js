@@ -133,6 +133,14 @@ export class CubeView {
     this.stickerEls.forEach((el, i) => el.classList.toggle('emph', !!set && set.has(i)));
   }
 
+  // ステッカーの表面に文字を出す(番号→文字の Map。CMLL後の UL/UR で L / R)
+  setLabels(map) {
+    this.stickerEls.forEach((el, i) => {
+      const t = map && map.get(i);
+      if (t) el.dataset.lab = t; else delete el.dataset.lab;
+    });
+  }
+
   // 指定したステッカー(番号の集合)に印を付ける(SB 検索でピースを置ける場所)
   setMarks(set) {
     this.stickerEls.forEach((el, i) => el.classList.toggle('cand', !!set && set.has(i)));
