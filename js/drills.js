@@ -417,40 +417,48 @@ function genCmllEo(opts) {
   };
 }
 
-// CMLL後のAUF: 手順を回した後、FB の L 面と同じ色の U 面コーナーのステッカーが F / R / B / L のどの面にあるか
+// CMLL後のAUF: 手順を回した後、指定した面(F / R / B / L、既定は FB の L 面)のセンターと同じ色の
+// U 面コーナーのステッカーが F / R / B / L のどの面にあるか
 // AUF 固定: 手順をそのまま回す。AUF ランダム: 正解の AUF(対称なケースでは複数)ごとに答えの面を求める
-// 最後の AUF: 答えの面が L ならなし、F なら U、R なら U2、B なら U'
-export const AFTER_AUF = { L: '', F: 'U', R: 'U2', B: "U'" };
-export function lFaceOfU(colors) {
-  const lc = colors[4 * 9 + 4];
-  const st = UC.find((i) => colors[i] === lc && C.STICKERS[i].face !== 0);
+export const AFTER_TARGETS = ['L', 'F', 'R', 'B'];
+const RING = ['F', 'L', 'B', 'R']; // U で F→L→B→R→F と動く
+export const centerOf = (f) => C.FACES.indexOf(f) * 9 + 4;
+// 色 col のステッカーがある面(U 面以外)
+export function faceOfColorU(colors, col) {
+  const st = UC.find((i) => colors[i] === col && C.STICKERS[i].face !== 0);
   return st == null ? null : C.FACES[C.STICKERS[st].face];
 }
+// 面 face にあるステッカーを面 target に持っていく AUF
+export const aufToward = (face, target) => AUFS[(RING.indexOf(target) - RING.indexOf(face) + 4) % 4];
 function genCmllAfterAuf(opts) {
+  const target = AFTER_TARGETS.includes(opts.target) ? opts.target : 'L';
   const p = genCmll({ ...opts, postAuf: true });
   const alg = p.choices[p.answer].label;
+  const col = p.colors[centerOf(target)];
   const aufs = opts.auf === 'random' ? p.aufAnswers : [''];
   const eoAnswers = aufs.map((a) => {
     let after = C.applyAlg(C.applyAlg(p.colors, parse(a)), alg);
     const q = f2bRotation(after);
     if (q && q.length) after = C.applyAlg(after, q);
-    return { auf: a, face: lFaceOfU(after), after: after.join('') };
+    return { auf: a, face: faceOfColorU(after, col), after: after.join('') };
   });
-  const fmt = (f) => `${f}面(最後のAUF ${AFTER_AUF[f] || 'なし'})`;
+  const fmt = (f) => `${f}面(最後のAUF ${aufToward(f, target) || 'なし'})`;
   const detail = opts.auf === 'random'
     ? eoAnswers.map((e) => `${e.auf || 'AUFなし'}: ${fmt(e.face)}`).join(' / ')
     : fmt(eoAnswers[0].face);
+  const name = `${target}面色`;
   return {
     ...p,
     drill: opts.auf === 'random' ? 'cmllAfterAuf' : 'cmllAfter',
     prompt: opts.auf === 'random'
-      ? 'AUFと、CMLL後にL面色のU面コーナーステッカーがある面を選択'
-      : 'CMLL後、L面色のU面コーナーステッカーはどの面?',
+      ? `AUFと、CMLL後に${name}のU面コーナーステッカーがある面を選択`
+      : `CMLL後、${name}のU面コーナーステッカーはどの面?`,
     alg,
     eoAnswers,
     faceAns: true,
-    lColor: p.colors[4 * 9 + 4],
-    explain: `${p.explain} → L面色のステッカー: ${detail}`,
+    target,
+    lColor: col,
+    explain: `${p.explain} → ${name}のステッカー: ${detail}`,
   };
 }
 

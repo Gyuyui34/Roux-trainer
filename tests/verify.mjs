@@ -60,20 +60,29 @@ console.log('auf modes checked');
 
 // CMLL後のAUF: 答えの面の AUF をかけると U 面コーナーが揃う。最後の AUF は 4 通りとも出る
 {
-  const AFTER = { L: '', F: 'U', R: 'U2', B: "U'" };
   const faces = {};
-  for (let i = 0; i < 400; i++) {
-    const p = generate(i % 2 ? 'cmllAfterAuf' : 'cmllAfter', {});
+  const T = ['L', 'F', 'R', 'B'];
+  const CEN = { R: 13, F: 22, L: 40, B: 49 };
+  const FN = ['U', 'R', 'F', 'D', 'L', 'B'];
+  for (let i = 0; i < 800; i++) {
+    const target = T[i % 4];
+    const p = generate(i % 2 ? 'cmllAfterAuf' : 'cmllAfter', { target });
+    check(p.target === target && p.lColor === p.colors[CEN[target]], 'after target');
     check(p.faceAns && p.eoAnswers.length >= 1 && (i % 2 ? p.aufAnswers.length === p.eoAnswers.length : p.eoAnswers[0].auf === ''), 'after answers shape');
     for (const e of p.eoAnswers) {
       const after = e.after.split('').map(Number);
       check(C.isSolvedAt(after, C.F2B_STICKERS), 'after f2b');
-      const fin = C.applyAlg(after, AFTER[e.face] ? [AFTER[e.face]] : []);
-      check(C.isSolvedAt(fin, UC), `after auf ${e.face}`);
+      // 答えの面の、その色のステッカーを持つ U 面コーナーは確かにその面にある
+      const onFace = UC.filter((i) => after[i] === p.lColor && FN[C.STICKERS[i].face] === e.face);
+      check(onFace.length === 2, `after face ${target} ${e.face}`);
+      // 指定した面に持っていく AUF をかけると U 面コーナーが揃う
+      const k = (['F', 'L', 'B', 'R'].indexOf(target) - ['F', 'L', 'B', 'R'].indexOf(e.face) + 4) % 4;
+      const fin = C.applyAlg(after, k ? [['', 'U', 'U2', "U'"][k]] : []);
+      check(C.isSolvedAt(fin, UC), `after auf ${target} ${e.face}`);
       faces[e.face] = (faces[e.face] || 0) + 1;
     }
   }
-  check(['F', 'R', 'B', 'L'].every((f) => faces[f] > 30), `after faces ${JSON.stringify(faces)}`);
+  check(['F', 'R', 'B', 'L'].every((f) => faces[f] > 60), `after faces ${JSON.stringify(faces)}`);
   console.log('cmll after-auf checked', faces);
 }
 
