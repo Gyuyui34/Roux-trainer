@@ -3,7 +3,7 @@ import * as FX from './fx.js';
 import { generate, DRILLS, CMLL_CASES, cmllDone, identifyCmll, solvesCase, solvesSquare, mergeMoves, qtmLen, DR_POSITIONS, DR_ORIS, CORNER_POSITIONS, CO_ORIS, sbPieceCount, sbCatalog, sbCaseProblem, sbHintNext, sbSearch, sbPlaceSpots, slotOf, SEARCH_PIECES, LSE_POS, eoAction, eoApply, eoActionKey } from './drills.js';
 import { CMLL_SETS } from './cmll.js';
 import { CubeView, ORIENTATIONS, COLOR_JA, COLOR_HEX, schemeFor } from './view3d.js';
-import { applyAlg, solved, parseAlg } from './cube.js';
+import { applyAlg, solved, parseAlg, STICKERS } from './cube.js';
 import { Player, u2p, invMove } from './player.js';
 import { EDGE_POS, BAD_COUNTS, START_LENS, eoCount, solvesEo } from './lse.js';
 import { LR_BAD_COUNTS, EOLR_LENS, eolrCount, solvesEolr } from './eolr.js';
@@ -664,6 +664,7 @@ function buildQuizView() {
   const sbQuiz = ['sbSq', 'sbSolve'].includes(quiz.drill) || quiz.mode === 'review';
   quiz.view.showBack(s.showBack !== false);
   tools.innerHTML = `<button data-v="back" class="dtog ${s.showBack !== false ? 'on' : ''}">裏面</button>`
+    + `<button data-v="emph" class="dtog ${s.hideEmph ? '' : 'on'}" hidden>強調</button>`
     + '<button data-v="top">上から</button><button data-v="reset">視点リセット</button>'
     + (sbQuiz ? `<button data-v="d" class="dtog ${s.hideD ? '' : 'on'}">D面色</button>` : '')
     + (quiz.drill === 'sbSolve' || quiz.mode === 'review' ? `<button data-v="len" class="dtog ${s.hideLen ? '' : 'on'}">手数</button>` : '');
@@ -671,6 +672,12 @@ function buildQuizView() {
   tools.onclick = (e) => {
     const v = e.target.dataset.v;
     if (v === 'top') quiz.view.setView(-88, 0, true);
+    if (v === 'emph') {
+      // CMLL後のAUF: L面色の U面コーナーステッカーを強調する/しない
+      S.updateSettings({ hideEmph: !S.get().settings.hideEmph });
+      e.target.classList.toggle('on', !S.get().settings.hideEmph);
+      applyEmph();
+    }
     if (v === 'reset') quiz.view.setView(...DRILLS.cmll.view, true);
     if (v === 'd') {
       setShowD(!!S.get().settings.hideD);
@@ -827,6 +834,9 @@ function nextProblem() {
   app.querySelector('#prompt').textContent = promptText(p);
   quiz.selEdges = [];
   quiz.selFace = null;
+  const emphBtn = app.querySelector('.view-tools [data-v="emph"]');
+  if (emphBtn) emphBtn.hidden = !p.faceAns;
+  applyEmph();
   const afterLabel = app.querySelector('#afterlabel');
   if (afterLabel) afterLabel.hidden = true;
   // CMLL後のEO では裏面の小キューブとボタンを出さない
@@ -1299,6 +1309,7 @@ function answerEo() {
   // 回す前(左)と回した後(右)を並べて 3D で見せて確かめられるようにする
   quiz.eoBefore.setColors(p.colors);
   quiz.eoAfter.setColors(shown.after.split('').map(Number));
+  applyEmph();
   // ボタンの位置が動かないよう、2 つ並びの高さは出題中のキューブの高さに合わせる
   const sceneEl = app.querySelector('#scene');
   const pair = app.querySelector('#eopair');
@@ -1381,6 +1392,19 @@ function eoBoard(p) {
 }
 
 // CMLL後のAUF: U 面を上から見た図の 4 辺に面のボタンを置く(押すとすぐ回答)
+// CMLL後のAUF: U面コーナー 4 つのステッカーのうち FB の L面色のものの番号
+const lStickers = (colors, lc) => new Set(colors.map((c, i) => i).filter((i) => {
+  const { pos } = STICKERS[i];
+  return pos[1] === 1 && Math.abs(pos[0]) === 1 && Math.abs(pos[2]) === 1 && colors[i] === lc;
+}));
+// 出題中のキューブと、判定後の「回す前/回した後」の 3 つに強調を付ける(設定でオフにできる)
+function applyEmph() {
+  const p = quiz && quiz.current;
+  const on = !!(p && p.faceAns && p.lColor != null && !S.get().settings.hideEmph);
+  const views = [[quiz.view, p && p.colors], [quiz.eoBefore, p && p.colors], [quiz.eoAfter, quiz.eoAfter && quiz.eoAfter.colors]];
+  for (const [v, cols] of views) if (v) v.setEmph(on && cols ? lStickers(cols, p.lColor) : null);
+}
+
 function faceBoard(p) {
   const cell = (f) => `<button class="eocell facecell" data-face="${f}"><b>${FACE_CELLS.find((x) => x[0] === f)[1]}</b><span>${f}面</span><kbd class="kbd">${FACE_KEYS[f].join(' ')}</kbd></button>`;
   return `<div class="eoboard">

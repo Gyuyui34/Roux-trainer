@@ -128,6 +128,11 @@ export class CubeView {
     });
   }
 
+  // 指定したステッカー(番号の集合)を目立たせる(CMLL後のAUF の L面色ステッカー)
+  setEmph(set) {
+    this.stickerEls.forEach((el, i) => el.classList.toggle('emph', !!set && set.has(i)));
+  }
+
   // 指定したステッカー(番号の集合)に印を付ける(SB 検索でピースを置ける場所)
   setMarks(set) {
     this.stickerEls.forEach((el, i) => el.classList.toggle('cand', !!set && set.has(i)));
