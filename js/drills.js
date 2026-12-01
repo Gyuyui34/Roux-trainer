@@ -474,6 +474,54 @@ function genCmllAfterAuf1(opts) {
   };
 }
 
+// CMLL後の UL / UR: 手順を回した後、UL エッジ(U 色+L 面色)と UR エッジ(U 色+R 面色)が LSE のどの位置にあるか
+// AUF 固定: 手順をそのまま回す。AUF ランダム: 解答では AUF を選ばず、正解の AUF のどれかで回した結果と一致すれば正解
+const EDGE_COLORS = { UL: [0, 4], UR: [0, 1] };
+// 色 cols の組を持つエッジがある LSE の位置
+export function edgePosOf(colors, cols) {
+  return LSE_POS.find((pos) => {
+    const st = C.piecesStickers([pos]).map((i) => colors[i]).sort().join();
+    return st === [...cols].sort().join();
+  }) || null;
+}
+// 盤面で UL / UR エッジのステッカー番号(強調表示用)
+export function ulurStickers(colors) {
+  const out = [];
+  for (const cols of Object.values(EDGE_COLORS)) {
+    const pos = edgePosOf(colors, cols);
+    if (pos) out.push(...C.piecesStickers([pos]));
+  }
+  return out;
+}
+function genCmllEdge(opts) {
+  const p = genCmll(opts);
+  const alg = p.choices[p.answer].label;
+  const aufs = opts.auf === 'random' ? p.aufAnswers : [''];
+  const eoAnswers = aufs.map((a) => {
+    let after = C.applyAlg(C.applyAlg(p.colors, parse(a)), alg);
+    const q = f2bRotation(after);
+    if (q && q.length) after = C.applyAlg(after, q);
+    return { auf: a, ul: edgePosOf(after, EDGE_COLORS.UL), ur: edgePosOf(after, EDGE_COLORS.UR), after: after.join('') };
+  });
+  const fmt = (e) => `ULエッジ→${e.ul}・URエッジ→${e.ur}`;
+  const detail = opts.auf === 'random'
+    ? eoAnswers.map((e) => `${e.auf || 'AUFなし'}: ${fmt(e)}`).join(' / ')
+    : fmt(eoAnswers[0]);
+  return {
+    ...p,
+    drill: opts.auf === 'random' ? 'cmllEdgeAuf' : 'cmllEdge',
+    prompt: opts.auf === 'random'
+      ? '手順の前のAUFも含めてCMLLを回した後、ULエッジとURエッジはどこ?'
+      : 'CMLLを回した後、ULエッジとURエッジはどこ?',
+    alg,
+    eoAnswers,
+    edgeAns: true,
+    preAnswers: p.aufAnswers,
+    aufAnswers: null,
+    explain: `${p.explain} → ${detail}`,
+  };
+}
+
 // ---------- SB の square ----------
 // square = DR エッジ + コーナー 1 個 + エッジ 1 個(2×2×1)。front / back の 2 通り
 export const SQUARES = {
@@ -1027,6 +1075,8 @@ export const DRILLS = {
   cmllAuf: { name: 'CMLL+AUF', full: 'CMLL(AUFランダム)', gen: (o) => genCmll({ ...o, auf: 'random' }), view: [-35, -30] },
   cmllAfter: { name: 'CMLL後のAUF', full: 'CMLL後のAUF', gen: (o) => genCmllAfterAuf({ ...o, auf: 'none' }), view: [-35, -30] },
   cmllAfterAuf: { name: 'CMLL後のAUF(前AUFあり)', full: 'CMLL後のAUF(AUFランダム)', gen: (o) => genCmllAfterAuf({ ...o, auf: 'random' }), view: [-35, -30] },
+  cmllEdge: { name: 'CMLL後のUL/UR', full: 'CMLL後のUL・URエッジの位置', gen: (o) => genCmllEdge({ ...o, auf: 'none' }), view: [-35, -30] },
+  cmllEdgeAuf: { name: 'CMLL後のUL/UR(前AUFあり)', full: 'CMLL後のUL・URエッジの位置(AUFランダム)', gen: (o) => genCmllEdge({ ...o, auf: 'random' }), view: [-35, -30] },
   cmllSolve: { name: 'CMLL揃え', full: 'CMLLをキューブで揃える', gen: (o) => genCmllSolve({ ...o, auf: 'none' }), view: [-35, -30] },
   cmllSolveAuf: { name: 'CMLL揃え+AUF', full: 'CMLLをキューブで揃える(AUFランダム)', gen: (o) => genCmllSolve({ ...o, auf: 'random' }), view: [-35, -30] },
   sbSolve: { name: 'SB手順入力', full: 'SBのsquareを手順で', gen: genSbSolve, view: [-28, -35], noSlot: true },

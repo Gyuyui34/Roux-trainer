@@ -94,6 +94,19 @@ console.log('auf modes checked');
   console.log('cmll after-auf checked', faces);
 }
 
+// CMLL後の UL/UR: 回した後の盤面で、答えの位置に UL(U色+L色)・UR(U色+R色)のエッジがある
+for (let i = 0; i < 300; i++) {
+  const p = generate(i % 2 ? 'cmllEdgeAuf' : 'cmllEdge', {});
+  check(p.edgeAns && !p.aufAnswers && p.eoAnswers.length >= 1, 'edge shape');
+  for (const e of p.eoAnswers) {
+    const after = e.after.split('').map(Number);
+    check(C.isSolvedAt(after, C.F2B_STICKERS) && cornersSolvedUpToAuf(after), 'edge after solved');
+    const has = (pos, cols) => C.piecesStickers([pos]).map((k) => after[k]).sort().join() === cols.sort().join();
+    check(has(e.ul, [0, 4]) && has(e.ur, [0, 1]) && e.ul !== e.ur, `edge pos ${e.ul} ${e.ur}`);
+  }
+}
+console.log('cmll edge checked');
+
 // CMLL→EO: 揃っていないエッジの数は偶数。判定は eoDone と一致(0 個 ⇔ EO 完成)
 const dist = {};
 for (let i = 0; i < 300; i++) {

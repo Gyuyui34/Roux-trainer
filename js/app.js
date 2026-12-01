@@ -1,6 +1,6 @@
 import * as S from './store.js';
 import * as FX from './fx.js';
-import { generate, AFTER_TARGETS, DRILLS, CMLL_CASES, cmllDone, identifyCmll, solvesCase, solvesSquare, mergeMoves, qtmLen, DR_POSITIONS, DR_ORIS, CORNER_POSITIONS, CO_ORIS, sbPieceCount, sbCatalog, sbCaseProblem, sbHintNext, sbSearch, sbPlaceSpots, slotOf, SEARCH_PIECES, LSE_POS, eoAction, eoApply, eoActionKey } from './drills.js';
+import { generate, AFTER_TARGETS, ulurStickers, DRILLS, CMLL_CASES, cmllDone, identifyCmll, solvesCase, solvesSquare, mergeMoves, qtmLen, DR_POSITIONS, DR_ORIS, CORNER_POSITIONS, CO_ORIS, sbPieceCount, sbCatalog, sbCaseProblem, sbHintNext, sbSearch, sbPlaceSpots, slotOf, SEARCH_PIECES, LSE_POS, eoAction, eoApply, eoActionKey } from './drills.js';
 import { CMLL_SETS } from './cmll.js';
 import { CubeView, ORIENTATIONS, COLOR_JA, COLOR_HEX, schemeFor } from './view3d.js';
 import { applyAlg, solved, parseAlg, STICKERS, FACES } from './cube.js';
@@ -27,6 +27,7 @@ const drillOf = (cfg) => {
   if (cfg.menu === 'sbSolve' || cfg.menu === 'sbLearn' || cfg.menu === 'sbSearch') return 'sbSolve';
   const base = cfg.kind === 'eo' ? (cfg.auf === 'random' ? 'cmllEoAuf' : 'cmllEo')
     : cfg.kind === 'after' ? (cfg.auf === 'random' ? 'cmllAfterAuf' : 'cmllAfter')
+    : cfg.kind === 'edge' ? (cfg.auf === 'random' ? 'cmllEdgeAuf' : 'cmllEdge')
     : cfg.kind === 'solve' ? (cfg.auf === 'random' ? 'cmllSolveAuf' : 'cmllSolve')
     : (cfg.auf === 'random' ? 'cmllAuf' : 'cmll');
   return S.get().settings.algSlot === 'oh' ? `${base}Oh` : base;
@@ -51,7 +52,7 @@ function kbdOf(m) {
   const k = Object.keys(MOVE_KEYMAP).filter((x) => MOVE_KEYMAP[x] === m).map((x) => x.toUpperCase()).join('/');
   return k ? `<kbd class="kbd">${k}</kbd>` : '';
 }
-const KIND_LABEL = { alg: '手順を当てる', eo: 'CMLL後のEO', after: 'CMLL後のAUF', solve: 'キューブで揃える' };
+const KIND_LABEL = { alg: '手順を当てる', eo: 'CMLL後のEO', after: 'CMLL後のAUF', edge: 'CMLL後のUL/UR', solve: 'キューブで揃える' };
 // CMLL後のAUF: 答える色(複数選んだら 1 問ごとにその中からランダム)
 const afterTargetsOf = (cfg) => {
   const t = (cfg.afterTargets || [cfg.afterTarget || 'L']).filter((f) => ['L', 'F', 'R', 'B'].includes(f));
@@ -68,7 +69,7 @@ const FACE_CELLS = [['B', '後'], ['L', '左'], ['R', '右'], ['F', '前']];
 const FACE_KEYS = { B: ['W'], L: ['A'], R: ['D'], F: ['S'] };
 // パソコン向け表示(広い画面)か。CSS の @media と同じ条件
 const isWide = () => matchMedia('(min-width: 900px) and (min-height: 560px)').matches;
-const kindLabels = () => (isWide() ? KIND_LABEL : { alg: KIND_LABEL.alg, eo: KIND_LABEL.eo, after: KIND_LABEL.after });
+const kindLabels = () => (isWide() ? KIND_LABEL : { alg: KIND_LABEL.alg, eo: KIND_LABEL.eo, after: KIND_LABEL.after, edge: KIND_LABEL.edge });
 // CMLL をキューブで揃えるモード: csTimer のバーチャルキューブと同じキー割り当て(ユーザー指定)
 const SOLVE_KEYMAP = {
   i: 'R', k: "R'", d: 'L', e: "L'", j: 'U', f: "U'", s: 'D', l: "D'", h: 'F', g: "F'", w: 'B', o: "B'",
@@ -322,6 +323,8 @@ function renderHome() {
         <div class="chips" id="afteraufs">${PRE_AUFS.map((a) => `<button class="chip ${preAufsOf(cfg).includes(a) ? 'on' : ''}" data-fa="${a}">${a || 'なし'}</button>`).join('')}</div></div>` : ''}
       <div class="sub" style="margin:-4px 0 12px">${cfg.kind === 'solve'
         ? `キーボードでバーチャルキューブを回してCMLLを揃えます(キー割り当ては csTimer と同じ)。${cfg.auf === 'random' ? '向きがランダムに変わるので、手順の前のAUFも自分で回します。' : '手順表の手順をそのままかけられる向きで出題します。'}F2Bを崩さずに4つのコーナーが揃えば完了です(最後のAUF・M列のずれ・持ち替えは問いません)。`
+        : cfg.kind === 'edge'
+        ? `${cfg.auf === 'random' ? '向きがランダムに変わります。手順の前のAUFは自分で判断し、' : ''}手順表の手順を回した後、ULエッジとURエッジ(回す前の盤面で強調表示)がLSEのどの位置にあるかを答えます。`
         : cfg.kind === 'after'
         ? `${cfg.auf === 'random' ? '向きがランダムに変わります。手順の前のAUFは自分で判断し(答えるのは面だけ)、' : ''}手順表の手順を回した後、${afterTargetsOf(cfg).length > 1 ? `選んだ色(${afterTargetsOf(cfg).join('・')}面色から1問ごとにランダム)` : afterTargetsOf(cfg)[0] === 'L' ? 'FBのL面と同じ色' : `${afterTargetsOf(cfg)[0]}面のセンターと同じ色`}のU面コーナーのステッカーが前・右・後・左のどの面にあるか(=最後のAUF)を答えます。`
         : cfg.kind === 'eo'
@@ -332,7 +335,7 @@ function renderHome() {
       <button class="btn" id="pickcases" style="margin:10px 0 0;padding:11px;font-size:15px">ケースを個別に選ぶ<small>選択中 ${nSel} / 42 ケース</small></button>
       <label class="set" style="border:0;padding-bottom:0"><span>苦手なケースを多めに出す<br><span class="sub">正答率が低いケースほど出やすくなります</span></span><input type="checkbox" id="weak" ${cfg.weak ? 'checked' : ''}></label>`}
     </div>
-    <div class="hgo">${isSearch ? '<button class="btn primary" id="go-search">🔍 検索をはじめる<small>SB 検索 ・ キューブをタップしてケースを指定</small></button>' : isLearn ? `<button class="btn primary" id="go-learn">ケース一覧を見る<small>SB 学習 ・ ${SQ_LABEL[cfg.sbSide]} ・ ${cfg.sbBy === 'dr' ? pieceLabel(cfg) : `${cfg.sbMetric === 'qstm' ? 'QSTM ' : ''}${sbLenLabel(cfg)}`} ・ ${learnList(cfg).length}ケース</small></button>` : `    <button class="btn primary" id="go-practice">練習スタート<small>${isEo ? `${kit.name} ・ ${lseEoLabel(cfg)}` : isSolve ? `SB 手順入力 ・ ${cfg.sbSide === 'both' ? 'Front/Backの短い方' : SQ_LABEL[cfg.sbSide]} ・ ${cfg.sbBy === 'dr' ? pieceLabel(cfg) : `${cfg.sbMetric === 'qstm' ? 'QSTM ' : ''}${sbLenLabel(cfg)}`}` : isSb ? `SB 手数当て ・ ${sqQ ? 'QSTM ' : ''}${sbMin === sbMax ? `${sbMin}手` : `${sbMin}〜${sbMax}手`}` : `${cfg.kind === 'eo' ? 'CMLL後のEO' : cfg.kind === 'after' ? `CMLL後のAUF(${afterTargetsOf(cfg).join('・')}面色)` : cfg.kind === 'solve' ? 'CMLLを揃える' : 'CMLL'} ・ ${AUF_LABEL[cfg.auf]} ・ ${esc(setsLabel)} ・ ${SLOT_NAMES[d.settings.algSlot]}手順`}</small></button>
+    <div class="hgo">${isSearch ? '<button class="btn primary" id="go-search">🔍 検索をはじめる<small>SB 検索 ・ キューブをタップしてケースを指定</small></button>' : isLearn ? `<button class="btn primary" id="go-learn">ケース一覧を見る<small>SB 学習 ・ ${SQ_LABEL[cfg.sbSide]} ・ ${cfg.sbBy === 'dr' ? pieceLabel(cfg) : `${cfg.sbMetric === 'qstm' ? 'QSTM ' : ''}${sbLenLabel(cfg)}`} ・ ${learnList(cfg).length}ケース</small></button>` : `    <button class="btn primary" id="go-practice">練習スタート<small>${isEo ? `${kit.name} ・ ${lseEoLabel(cfg)}` : isSolve ? `SB 手順入力 ・ ${cfg.sbSide === 'both' ? 'Front/Backの短い方' : SQ_LABEL[cfg.sbSide]} ・ ${cfg.sbBy === 'dr' ? pieceLabel(cfg) : `${cfg.sbMetric === 'qstm' ? 'QSTM ' : ''}${sbLenLabel(cfg)}`}` : isSb ? `SB 手数当て ・ ${sqQ ? 'QSTM ' : ''}${sbMin === sbMax ? `${sbMin}手` : `${sbMin}〜${sbMax}手`}` : `${cfg.kind === 'eo' ? 'CMLL後のEO' : cfg.kind === 'edge' ? 'CMLL後のUL/UR' : cfg.kind === 'after' ? `CMLL後のAUF(${afterTargetsOf(cfg).join('・')}面色)` : cfg.kind === 'solve' ? 'CMLLを揃える' : 'CMLL'} ・ ${AUF_LABEL[cfg.auf]} ・ ${esc(setsLabel)} ・ ${SLOT_NAMES[d.settings.algSlot]}手順`}</small></button>
     <div class="row" style="gap:10px">
       <button class="btn blue" id="go-test" style="flex:1">⏱ テスト<small>${cfg.testN}問タイムアタック</small></button>
       <button class="btn" id="go-review" style="flex:1" ${reviewN ? '' : 'disabled'}>🔁 復習<small>間違えた問題 ${reviewN}</small></button>
@@ -765,12 +768,26 @@ function buildQuizView() {
   // 手のボタンは押した瞬間(pointerdown)に入力する。2本の指で同時に押しても両方入る
   app.querySelector('#choices').addEventListener('pointerdown', (e) => {
     // CMLL後のEO のエッジも押した瞬間に切り替える(同時押し可)
-    const cellEl = e.target.closest('.eocell:not(.facecell)');
+    const cellEl = e.target.closest('.eocell:not(.facecell):not(.edgecell)');
     if (cellEl && quiz && !quiz.answered) {
       const pos = cellEl.dataset.pos;
       quiz.selEdges = quiz.selEdges.includes(pos) ? quiz.selEdges.filter((x) => x !== pos) : [...quiz.selEdges, pos];
       cellEl.classList.toggle('sel');
       FX.sfxTick();
+      return;
+    }
+    // CMLL後の UL/UR: 1 回目に押した位置が UL、2 回目が UR。印の付いた位置をもう一度押すと外す。2 つ決まったら判定
+    const edgeEl = e.target.closest('.edgecell');
+    if (edgeEl && quiz && !quiz.answered) {
+      const pos = edgeEl.dataset.pos;
+      if (quiz.selUL === pos) quiz.selUL = null;
+      else if (quiz.selUR === pos) quiz.selUR = null;
+      else if (!quiz.selUL) quiz.selUL = pos;
+      else if (!quiz.selUR) quiz.selUR = pos;
+      else return;
+      showEdgeSel();
+      FX.sfxTick();
+      if (quiz.selUL && quiz.selUR) answerEdge();
       return;
     }
     // CMLL後のAUF: 面を押した瞬間に選ぶ。AUF も選んであればそのまま判定
@@ -868,8 +885,10 @@ function nextProblem() {
   app.querySelector('#prompt').textContent = promptText(p);
   quiz.selEdges = [];
   quiz.selFace = null;
+  quiz.selUL = null;
+  quiz.selUR = null;
   const emphBtn = app.querySelector('.view-tools [data-v="emph"]');
-  if (emphBtn) emphBtn.hidden = !p.faceAns;
+  if (emphBtn) emphBtn.hidden = !p.faceAns && !p.edgeAns;
   applyEmph();
   const afterLabel = app.querySelector('#afterlabel');
   if (afterLabel) afterLabel.hidden = true;
@@ -893,7 +912,7 @@ function nextProblem() {
       <div class="padrow${canHint(p) ? ' four' : ''}">${canHint(p) ? '<button class="padbtn sm hint" id="padhint">💡ヒント<kbd class="kbd">H</kbd></button>' : ''}<button class="padbtn sm" id="padback">⌫ 1手戻す<kbd class="kbd">BS</kbd></button><button class="padbtn sm" id="padclear">クリア<kbd class="kbd">Del</kbd></button><button class="padbtn sm ok" id="padok">決定<kbd class="kbd">Enter</kbd></button></div>`;
     showSeq();
   } else if (p.eoAnswers) {
-    app.querySelector('#choices').innerHTML = p.faceAns ? faceBoard(p) : eoBoard(p);
+    app.querySelector('#choices').innerHTML = p.edgeAns ? edgeBoard(p) : p.faceAns ? faceBoard(p) : eoBoard(p);
     app.querySelector('#eosubmit').onclick = answerEo;
   } else {
     app.querySelector('#choices').innerHTML = p.choices.map((c, i) =>
@@ -1306,6 +1325,7 @@ function sceneEl0(p) {
 function answerEo() {
   if (!quiz || quiz.answered) return;
   const p = quiz.current;
+  if (p.edgeAns) { answerEdge(); return; }
   const withAuf = !!p.aufAnswers;
   if (withAuf && quiz.selAuf === null) { toast('先にAUFを選んでください'); return; }
   if (p.faceAns && !quiz.selFace) { toast('面を選んでください'); return; }
@@ -1437,9 +1457,78 @@ const lStickers = (colors, lc) => new Set(colors.map((c, i) => i).filter((i) => 
 // 出題中のキューブと、判定後の「回す前/回した後」の 3 つに強調を付ける(設定でオフにできる)
 function applyEmph() {
   const p = quiz && quiz.current;
-  const on = !!(p && p.faceAns && p.lColor != null && !S.get().settings.hideEmph);
+  const hide = !!S.get().settings.hideEmph;
+  const on = !!(p && p.faceAns && p.lColor != null && !hide);
+  const edge = !!(p && p.edgeAns && !hide);
   const views = [[quiz.view, p && p.colors], [quiz.eoBefore, p && p.colors], [quiz.eoAfter, quiz.eoAfter && quiz.eoAfter.colors]];
-  for (const [v, cols] of views) if (v) v.setEmph(on && cols ? lStickers(cols, p.lColor) : null);
+  for (const [v, cols] of views) {
+    if (!v) continue;
+    v.setEmph(!cols ? null : on ? lStickers(cols, p.lColor) : edge ? new Set(ulurStickers(cols)) : null);
+  }
+}
+
+// CMLL後の UL/UR: LSE の 6 か所(U 面 4 つ+D 面の前後)。1 回目が UL、2 回目が UR
+function edgeBoard(p) {
+  const cell = (pos, label) => `<button class="eocell edgecell" data-pos="${pos}"><b>${label}</b><span>${pos}</span><i class="etag"></i><kbd class="kbd">${EO_KEYS[pos].join(' ')}</kbd></button>`;
+  return `<div class="eoboard">
+      <div class="eopanel"><div class="eotitle">U面のエッジ</div>
+        <div class="eogrid">
+          <i></i>${cell('UB', '後')}<i></i>
+          ${cell('UL', '左')}<i class="eoc">U</i>${cell('UR', '右')}
+          <i></i>${cell('UF', '前')}<i></i>
+        </div></div>
+      <div class="eopanel"><div class="eotitle">D面のエッジ</div>
+        <div class="eodcol">${cell('DB', '後')}<i class="eoc">D</i>${cell('DF', '前')}</div></div>
+    </div>
+    <div class="row between" style="margin-top:8px;align-items:flex-start;gap:10px">
+      <details class="scr" style="margin:0;flex:1;min-width:0"><summary>回す手順を見る</summary><div class="mono">${esc(p.alg)}</div></details>
+      <button class="btn primary" id="eosubmit" disabled>UL→URの順</button>
+    </div>`;
+}
+function showEdgeSel() {
+  app.querySelectorAll('.edgecell').forEach((c) => {
+    const pos = c.dataset.pos;
+    const tag = quiz.selUL === pos ? 'UL' : quiz.selUR === pos ? 'UR' : '';
+    c.classList.toggle('sel', !!tag);
+    c.querySelector('.etag').textContent = tag;
+  });
+}
+// UL・UR の両方が合えば正解。AUF ランダムでは正解の AUF のどれかで回した結果と一致すれば正解
+function answerEdge() {
+  if (!quiz || quiz.answered) return;
+  const p = quiz.current;
+  if (!quiz.selUL || !quiz.selUR) { toast('ULとURの位置をタップしてください'); return; }
+  quiz.answered = true;
+  const entry = p.eoAnswers.find((e) => e.ul === quiz.selUL && e.ur === quiz.selUR);
+  // 外れたときは、合っている数が多い AUF の結果で答え合わせを見せる
+  const score = (e) => (e.ul === quiz.selUL) + (e.ur === quiz.selUR);
+  const shown = entry || [...p.eoAnswers].sort((a, b) => score(b) - score(a))[0];
+  const ok = !!entry;
+  app.querySelectorAll('.edgecell').forEach((c) => {
+    const pos = c.dataset.pos;
+    c.classList.remove('sel');
+    const want = shown.ul === pos ? 'UL' : shown.ur === pos ? 'UR' : '';
+    const got = quiz.selUL === pos ? 'UL' : quiz.selUR === pos ? 'UR' : '';
+    if (want && want === got) c.classList.add('hit');
+    else if (want) c.classList.add('miss');
+    else if (got) c.classList.add('extra');
+    c.querySelector('.etag').textContent = want || (got ? `${got}✕` : '');
+  });
+  quiz.eoBefore.setColors(p.colors);
+  quiz.eoAfter.setColors(shown.after.split('').map(Number));
+  applyEmph();
+  const sceneEl = app.querySelector('#scene');
+  const pair = app.querySelector('#eopair');
+  pair.style.height = `${sceneEl.offsetHeight}px`;
+  sceneEl.hidden = true;
+  pair.hidden = false;
+  quiz.eoBefore.setView(-40, -25);
+  const label = app.querySelector('#eoafterlabel');
+  if (label) label.textContent = shown.auf ? `${shown.auf} → 回した後` : '回した後';
+  const submit = app.querySelector('#eosubmit');
+  submit.disabled = true;
+  const n = score(shown);
+  settle(ok, submit.getBoundingClientRect(), `不正解…(${n === 1 ? '片方だけ正解' : '両方違います'}) 正解は UL→${shown.ul}・UR→${shown.ur}`);
 }
 
 function faceBoard(p) {
@@ -1514,6 +1603,11 @@ function endQuiz() {
 
 // SB 手順入力で「手数」を隠す設定のときは、問題文の最短手数(QSTM n手 / STM m手)を消す
 const promptText = (p) => {
+  if (p.edgeAns) {
+    const sc = schemeFor(S.get().settings.up, S.get().settings.front);
+    const nm = (i) => COLOR_JA[sc[i]];
+    return p.prompt.replace('ULエッジとURエッジ', `ULエッジ(${nm(0)}${nm(4)})とURエッジ(${nm(0)}${nm(1)})`);
+  }
   if (p.faceAns && p.lColor != null) {
     const st = S.get().settings;
     const t = p.target || 'L';
@@ -1953,7 +2047,7 @@ function caseChart(all) {
   </svg>`;
 }
 
-const CASE_MODES = [['cmll', '手順・AUFなし'], ['cmllAuf', '手順・AUFランダム'], ['cmllEo', 'EO・AUFなし'], ['cmllEoAuf', 'EO・AUFランダム'], ['cmllAfter', '最後のAUF・AUFなし'], ['cmllAfterAuf', '最後のAUF・AUFランダム'], ['cmllSolve', '揃える・AUFなし'], ['cmllSolveAuf', '揃える・AUFランダム']];
+const CASE_MODES = [['cmll', '手順・AUFなし'], ['cmllAuf', '手順・AUFランダム'], ['cmllEo', 'EO・AUFなし'], ['cmllEoAuf', 'EO・AUFランダム'], ['cmllAfter', '最後のAUF・AUFなし'], ['cmllAfterAuf', '最後のAUF・AUFランダム'], ['cmllEdge', 'UL/UR・AUFなし'], ['cmllEdgeAuf', 'UL/UR・AUFランダム'], ['cmllSolve', '揃える・AUFなし'], ['cmllSolveAuf', '揃える・AUFランダム']];
 let caseMode = 'cmll';
 let caseSlot = null;
 function histCases(body) {

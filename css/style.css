@@ -258,6 +258,14 @@ textarea.algin { width: 100%; margin-top: 12px; background: var(--panel2); color
 .eocell.miss span::after, .eocell.extra span::after { color: #fff; }
 .aufrow.eo { gap: 8px; }
 /* CMLL後のAUF: 面は 1 つだけ選ぶ(✕ 印や見逃し・余分の表示は使わない) */
+/* CMLL後の UL/UR: 押した順に UL・UR の印 */
+.edgecell { position: relative; }
+.edgecell .etag { position: absolute; top: -8px; right: -6px; font-style: normal; font-size: 11px; font-weight: 800; padding: 1px 5px; border-radius: 8px; background: #11131a; color: #fff; line-height: 1.3; }
+.edgecell .etag:empty { display: none; }
+.edgecell.sel { background: #ffcc33; border-color: #fff1b8; color: #1a1a1a; box-shadow: none; }
+.edgecell.sel span { color: #3a3a3a; }
+.edgecell.sel b::before, .edgecell.hit b::before { content: none; }
+.edgecell.miss span::after, .edgecell.extra span::after { content: ""; }
 .facecell.sel { background: #ffcc33; border-color: #fff1b8; color: #1a1a1a; box-shadow: none; }
 .facecell.sel b::before, .facecell.hit b::before { content: none; }
 .facecell.hit b::after { content: " ✓"; }
