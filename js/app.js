@@ -323,7 +323,7 @@ function renderHome() {
       <div class="sub" style="margin:-4px 0 12px">${cfg.kind === 'solve'
         ? `キーボードでバーチャルキューブを回してCMLLを揃えます(キー割り当ては csTimer と同じ)。${cfg.auf === 'random' ? '向きがランダムに変わるので、手順の前のAUFも自分で回します。' : '手順表の手順をそのままかけられる向きで出題します。'}F2Bを崩さずに4つのコーナーが揃えば完了です(最後のAUF・M列のずれ・持ち替えは問いません)。`
         : cfg.kind === 'after'
-        ? `${cfg.auf === 'random' ? '向きがランダムに変わります。手順の前のAUFを選び、' : ''}手順表の手順を回した後、${afterTargetsOf(cfg).length > 1 ? `選んだ色(${afterTargetsOf(cfg).join('・')}面色から1問ごとにランダム)` : afterTargetsOf(cfg)[0] === 'L' ? 'FBのL面と同じ色' : `${afterTargetsOf(cfg)[0]}面のセンターと同じ色`}のU面コーナーのステッカーが前・右・後・左のどの面にあるか(=最後のAUF)を答えます。`
+        ? `${cfg.auf === 'random' ? '向きがランダムに変わります。手順の前のAUFは自分で判断し(答えるのは面だけ)、' : ''}手順表の手順を回した後、${afterTargetsOf(cfg).length > 1 ? `選んだ色(${afterTargetsOf(cfg).join('・')}面色から1問ごとにランダム)` : afterTargetsOf(cfg)[0] === 'L' ? 'FBのL面と同じ色' : `${afterTargetsOf(cfg)[0]}面のセンターと同じ色`}のU面コーナーのステッカーが前・右・後・左のどの面にあるか(=最後のAUF)を答えます。`
         : cfg.kind === 'eo'
         ? (cfg.auf === 'random' ? '向きがランダムに変わります。手順の前のAUFを選び、手順表の手順を回した後に向きが揃っていないLSEのエッジをすべて選びます。' : '手順表の手順を回した後、向きが揃っていないLSEのエッジをすべて選びます。')
         : (cfg.auf === 'random' ? '向きがランダムに変わります。手順の前のAUFも選んで答えます。' : '手順表の手順をそのままかけられる向きで出題します。')}</div>
@@ -1312,11 +1312,13 @@ function answerEo() {
   quiz.answered = true;
   const auf = withAuf ? quiz.selAuf : '';
   // AUF が正しければその AUF で回した後、違えば正解の AUF の結果で答え合わせする
-  const entry = p.eoAnswers.find((e) => e.auf === auf);
+  // CMLL後のAUF(AUF は選ばない): 正解の AUF のどれかで回した結果の面と一致すれば正解
+  const byFace = p.faceAns && !withAuf;
+  const entry = byFace ? p.eoAnswers.find((e) => e.face === quiz.selFace) : p.eoAnswers.find((e) => e.auf === auf);
   const shown = entry || p.eoAnswers[0];
   const sel = new Set(quiz.selEdges);
   const bad = new Set(shown.bad || []);
-  const edgesOk = p.faceAns ? quiz.selFace === shown.face : sel.size === bad.size && [...sel].every((x) => bad.has(x));
+  const edgesOk = byFace ? !!entry : p.faceAns ? quiz.selFace === shown.face : sel.size === bad.size && [...sel].every((x) => bad.has(x));
   const ok = !!entry && edgesOk;
   if (withAuf) {
     app.querySelectorAll('.aufbtn').forEach((x) => {
@@ -1352,13 +1354,14 @@ function answerEo() {
   pair.hidden = false;
   quiz.eoBefore.setView(-40, -25);
   const label = app.querySelector('#eoafterlabel');
-  if (label) label.textContent = withAuf ? `${shown.auf || 'AUFなし'} → 回した後` : '回した後';
+  if (label) label.textContent = withAuf || (byFace && shown.auf) ? `${shown.auf || 'AUFなし'} → 回した後` : '回した後';
   const submit = app.querySelector('#eosubmit');
   submit.disabled = true;
   const missed = [...bad].filter((x) => !sel.has(x)).length;
   const extra = [...sel].filter((x) => !bad.has(x)).length;
   let msg = `不正解…(見逃し ${missed} ・ 余分 ${extra})`;
-  if (p.faceAns) msg = entry ? `不正解…正解は${shown.face}面` : edgesOk ? '面は正解、AUFが違います' : `不正解…AUFが違います(正しいAUFの場合: ${shown.face}面)`;
+  if (byFace) msg = `不正解…正解は${[...new Set(p.eoAnswers.map((e) => e.face))].join('・')}面`;
+  else if (p.faceAns) msg = entry ? `不正解…正解は${shown.face}面` : edgesOk ? '面は正解、AUFが違います' : `不正解…AUFが違います(正しいAUFの場合: ${shown.face}面)`;
   else if (!entry) msg = edgesOk ? 'エッジは正解、AUFが違います' : `不正解…AUFが違います(正しいAUFの場合: 見逃し ${missed} ・ 余分 ${extra})`;
   settle(ok, submit.getBoundingClientRect(), msg);
 }

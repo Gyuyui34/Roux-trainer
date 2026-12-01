@@ -436,7 +436,8 @@ function genCmllAfterAuf(opts) {
   const fits = (p) => !allow || !allow.length || p.aufAnswers.some((a) => allow.includes(a));
   let p = genCmllAfterAuf1(opts);
   for (let i = 0; i < 80 && !fits(p); i++) p = genCmllAfterAuf1(opts);
-  return p;
+  // 解答では AUF を選ばない(ユーザー指定)。手順の前の AUF は自分で判断し、面だけ答える
+  return { ...p, preAnswers: p.aufAnswers, aufAnswers: null };
 }
 function genCmllAfterAuf1(opts) {
   // target は面 1 つか、面の配列(配列ならその中からランダム)
@@ -461,7 +462,7 @@ function genCmllAfterAuf1(opts) {
     ...p,
     drill: opts.auf === 'random' ? 'cmllAfterAuf' : 'cmllAfter',
     prompt: opts.auf === 'random'
-      ? `AUFと、CMLL後に${name}のU面コーナーステッカーがある面を選択`
+      ? `手順の前のAUFも含めてCMLLを回した後、${name}のU面コーナーステッカーはどの面?`
       : `CMLL後、${name}のU面コーナーステッカーはどの面?`,
     alg,
     eoAnswers,

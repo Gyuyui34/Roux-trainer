@@ -68,7 +68,7 @@ console.log('auf modes checked');
     const target = T[i % 4];
     const p = generate(i % 2 ? 'cmllAfterAuf' : 'cmllAfter', { target });
     check(p.target === target && p.lColor === p.colors[CEN[target]], 'after target');
-    check(p.faceAns && p.eoAnswers.length >= 1 && (i % 2 ? p.aufAnswers.length === p.eoAnswers.length : p.eoAnswers[0].auf === ''), 'after answers shape');
+    check(p.faceAns && p.eoAnswers.length >= 1 && !p.aufAnswers && (i % 2 ? p.preAnswers.length === p.eoAnswers.length : p.eoAnswers[0].auf === ''), 'after answers shape');
     for (const e of p.eoAnswers) {
       const after = e.after.split('').map(Number);
       check(C.isSolvedAt(after, C.F2B_STICKERS), 'after f2b');
@@ -85,7 +85,7 @@ console.log('auf modes checked');
   // 手順の前の AUF を絞ると、正解の AUF にその AUF が含まれる
   for (let i = 0; i < 80; i++) {
     const p = generate('cmllAfterAuf', { target: ['L', 'F', 'R', 'B'][i % 4], preAufs: ["U'"] });
-    check(p.aufAnswers.includes("U'"), `after preAufs ${p.aufAnswers}`);
+    check(p.preAnswers.includes("U'"), `after preAufs ${p.preAnswers}`);
   }
   // 複数の色を渡すとその中から選ばれる
   const got = new Set(Array.from({ length: 60 }, () => generate('cmllAfter', { target: ['F', 'B'] }).target));
