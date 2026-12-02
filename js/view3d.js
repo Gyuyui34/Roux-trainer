@@ -84,6 +84,7 @@ export class CubeView {
       const c = s.pos.map((v, a) => v * u + s.normal[a] * (u / 2));
       el.style.transform = `translate3d(${c[0]}px, ${-c[1]}px, ${c[2]}px) ${FACE_TRANSFORM[C.FACES[s.face]]}`;
     });
+    if (this.emph) this.drawHints();
     this.apply();
   }
 
@@ -126,11 +127,41 @@ export class CubeView {
       this.stickerEls[i].style.background = ghost ? '' : COLOR_HEX[this.scheme[c]];
       this.stickerEls[i].classList.toggle('ghost', ghost);
     });
+    if (this.emph) this.drawHints();
   }
 
   // 指定したステッカー(番号の集合)を目立たせる(CMLL後のAUF の L面色ステッカー)
+  // 強調したステッカーが今見えない面(L 面・B 面など)にあるときは、その面の外側に浮かせた写しを出す
   setEmph(set) {
+    this.emph = set && set.size ? set : null;
     this.stickerEls.forEach((el, i) => el.classList.toggle('emph', !!set && set.has(i)));
+    this.drawHints();
+  }
+
+  // 浮かせた写し: 元のステッカーの位置から面の外へ離し、裏返して置く。
+  // 裏面は描かないので、元の面がこちらを向いていない(隠れている)ときだけ見える
+  drawHints() {
+    if (this.hintEls) this.hintEls.forEach((el) => el.remove());
+    this.hintEls = [];
+    if (!this.emph) return;
+    const u = this.size / 3;
+    for (const i of this.emph) {
+      const s = C.STICKERS[i];
+      const tile = document.createElement('div');
+      tile.className = 'tile hint';
+      const st = document.createElement('div');
+      st.className = 'sticker emph';
+      const src = this.stickerEls[i];
+      st.style.background = src.style.background;
+      if (src.dataset.lab) st.dataset.lab = src.dataset.lab;
+      tile.appendChild(st);
+      tile.style.width = tile.style.height = `${u}px`;
+      tile.style.left = tile.style.top = `${(this.size - u) / 2}px`;
+      const c = s.pos.map((v, a) => v * u + s.normal[a] * (u / 2 + u * 0.8));
+      tile.style.transform = `translate3d(${c[0]}px, ${-c[1]}px, ${c[2]}px) ${FACE_TRANSFORM[C.FACES[s.face]]} rotateY(180deg)`;
+      this.cube.appendChild(tile);
+      this.hintEls.push(tile);
+    }
   }
 
   // ステッカーの表面に文字を出す(番号→文字の Map。CMLL後の UL/UR で L / R)
@@ -160,6 +191,7 @@ export class CubeView {
     this.cube.appendChild(group);
     const moving = this.tileEls.filter((_, i) => layers.includes(C.STICKERS[i].pos[axis]));
     moving.forEach((el) => group.appendChild(el));
+    this.cube.classList.add('turning');
     this.moving = { m, group, tiles: moving, axis, deg: ROT_SIGN[axis] * (turns === 3 ? -90 : turns * 90), progress: 0 };
     if (this.back) this.back.beginMove(m, progress);
     this.setProgress(progress);
@@ -206,6 +238,7 @@ export class CubeView {
     const mv = this.moving;
     if (!mv) return;
     this.moving = null;
+    this.cube.classList.remove('turning');
     mv.tiles.forEach((el) => this.cube.appendChild(el));
     mv.group.remove();
   }
