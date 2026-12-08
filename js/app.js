@@ -303,7 +303,7 @@ function sbOpts(cfg, isLearn) {
   return `<div class="opt"><span class="sub">square</span>
         <div class="chips" id="sbside">${Object.entries(isLearn ? SQ_LABEL : { ...SQ_LABEL, both: '短い方' }).map(([k, v]) => `<button class="chip ${cfg.sbSide === k ? 'on' : ''}" data-side="${k}">${v}</button>`).join('')}</div></div>
       <div class="opt"><span class="sub">出題条件</span>
-        <div class="chips" id="sbby">${[['len', '最短手数'], ...(cfg.sbSide === 'both' ? [] : [['dr', 'ピースの位置と向き']]), ...(isLearn ? [['search', 'キューブで指定']] : [])].map(([k, v]) => `<button class="chip ${(isLearn && cfg.ssSearch ? 'search' : cfg.sbBy) === k ? 'on' : ''}" data-by="${k}">${v}</button>`).join('')}</div></div>
+        <div class="chips" id="sbby">${[['len', '最短手数'], ...(cfg.sbSide === 'both' || isLearn ? [] : [['dr', 'ピースの位置と向き']]), ...(isLearn ? [['search', 'キューブで指定']] : [])].map(([k, v]) => `<button class="chip ${(isLearn && cfg.ssSearch ? 'search' : cfg.sbBy) === k ? 'on' : ''}" data-by="${k}">${v}</button>`).join('')}</div></div>
       ${isLearn && cfg.ssSearch ? '<div class="sub">squareを作る3つのピース(DRエッジ・FR/BRエッジ・DRF/DRBコーナー)それぞれについて、R面の色のステッカーがある場所を3Dキューブをタップして指定すると、そのケースの最短手順(QSTM / STM)と揃うアニメーションを表示します。指定していないピースがあるときは、条件に合うケースを一覧で見られます。</div>' : `${cfg.sbBy === 'dr' ? pieceOpts(cfg) : `<div class="opt"><span class="sub">最短手数</span>
         <div class="row" style="gap:6px"><div class="chips" id="sbmetric">${[['stm', 'STM'], ['qstm', 'QSTM']].map(([k, v]) => `<button class="chip ${cfg.sbMetric === k ? 'on' : ''}" data-metric="${k}">${v}</button>`).join('')}</div>
         <select id="sblen">${(cfg.sbMetric === 'qstm' ? SB_LENS_Q : SB_LENS).map((n) => `<option value="${n}" ${n === sbLenOf(cfg) ? 'selected' : ''}>${n}手</option>`).join('')}</select>
@@ -356,7 +356,7 @@ function bindOpts(cfg, update, rerender) {
     if (!kit.count(lseEoCond(cfg))) app.querySelectorAll('#go-practice, #go-learn').forEach((b) => { b.disabled = true; });
   }
   if ($('#sbby')) {
-    $('#sbby').onclick = (e) => { const b = e.target.closest('[data-by]'); if (b) update(b.dataset.by === 'search' ? { ssSearch: true } : { sbBy: b.dataset.by, ssSearch: false }); };
+    $('#sbby').onclick = (e) => { const b = e.target.closest('[data-by]'); if (b) update(app.querySelector('#go-learn') ? { ssSearch: b.dataset.by === 'search' } : { sbBy: b.dataset.by }); };
     const [kLo, kHi] = cfg.sbMetric === 'qstm' ? ['sbLenQ', 'sbLenQMax'] : ['sbLen', 'sbLenMax'];
     if ($('#sblen')) $('#sblen').onchange = (e) => { const v = Number(e.target.value); update({ [kLo]: v, [kHi]: Math.max(v, sbLenMaxOf(cfg)) }); };
     if ($('#sblenmax')) $('#sblenmax').onchange = (e) => { const v = Number(e.target.value); update({ [kHi]: v, [kLo]: Math.min(v, sbLenOf(cfg)) }); };
@@ -467,7 +467,7 @@ function renderHome() {
 // ---------------- 学習 ----------------
 function learnCfgOf(cfg) {
   const it = learnItemOf(cfg);
-  if (it === 'ss') return learnSideFix({ ...cfg, menu: 'sbLearn' });
+  if (it === 'ss') return learnSideFix({ ...cfg, menu: 'sbLearn', sbBy: 'len' }); // SS に「ピースの位置と向き」はない(キューブで指定で代わりになる、ユーザー指示)
   if (it === 'eolrb') return { ...cfg, menu: 'eolrb' };
   return cfg;
 }
