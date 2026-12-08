@@ -260,7 +260,7 @@ function handleEvents(events) {
 // プルダウン 1 = 分類、プルダウン 2 = 項目。FB はまだ項目がない
 const CATS = { fb: 'FB', sb: 'SB', cmll: 'CMLL', lse: 'LSE' };
 const PRACTICE_ITEMS = { fb: {}, sb: { sbSolve: '手順入力' }, cmll: { eo: 'EO', after: 'AUF', edge: 'UL/UR' }, lse: { eolrb: 'EOLRb' } };
-const LEARN_ITEMS = { fb: {}, sb: { sbSearch: 'SB検索', sbLearn: 'SB学習' }, cmll: { algs: '手順表' }, lse: { eolrb: 'EOLRb' } };
+const LEARN_ITEMS = { fb: {}, sb: { ss: 'SS' }, cmll: { algs: '手順表' }, lse: { eolrb: 'EOLRb' } };
 const CAT_MENU = { sb: 'sbSolve', cmll: 'cmll', lse: 'eolrb' };
 const practiceItem = (cfg) => (cfg.cat === 'cmll' ? cfg.kind : cfg.cat === 'fb' ? null : CAT_MENU[cfg.cat]);
 const learnItemOf = (cfg) => {
@@ -303,12 +303,12 @@ function sbOpts(cfg, isLearn) {
   return `<div class="opt"><span class="sub">square</span>
         <div class="chips" id="sbside">${Object.entries(isLearn ? SQ_LABEL : { ...SQ_LABEL, both: '短い方' }).map(([k, v]) => `<button class="chip ${cfg.sbSide === k ? 'on' : ''}" data-side="${k}">${v}</button>`).join('')}</div></div>
       <div class="opt"><span class="sub">出題条件</span>
-        <div class="chips" id="sbby">${[['len', '最短手数'], ...(cfg.sbSide === 'both' ? [] : [['dr', 'ピースの位置と向き']])].map(([k, v]) => `<button class="chip ${cfg.sbBy === k ? 'on' : ''}" data-by="${k}">${v}</button>`).join('')}</div></div>
-      ${cfg.sbBy === 'dr' ? pieceOpts(cfg) : `<div class="opt"><span class="sub">最短手数</span>
+        <div class="chips" id="sbby">${[['len', '最短手数'], ...(cfg.sbSide === 'both' ? [] : [['dr', 'ピースの位置と向き']]), ...(isLearn ? [['search', 'キューブで指定']] : [])].map(([k, v]) => `<button class="chip ${(isLearn && cfg.ssSearch ? 'search' : cfg.sbBy) === k ? 'on' : ''}" data-by="${k}">${v}</button>`).join('')}</div></div>
+      ${isLearn && cfg.ssSearch ? '<div class="sub">squareを作る3つのピース(DRエッジ・FR/BRエッジ・DRF/DRBコーナー)それぞれについて、R面の色のステッカーがある場所を3Dキューブをタップして指定すると、そのケースの最短手順(QSTM / STM)と揃うアニメーションを表示します。指定していないピースがあるときは、条件に合うケースを一覧で見られます。</div>' : `${cfg.sbBy === 'dr' ? pieceOpts(cfg) : `<div class="opt"><span class="sub">最短手数</span>
         <div class="row" style="gap:6px"><div class="chips" id="sbmetric">${[['stm', 'STM'], ['qstm', 'QSTM']].map(([k, v]) => `<button class="chip ${cfg.sbMetric === k ? 'on' : ''}" data-metric="${k}">${v}</button>`).join('')}</div>
         <select id="sblen">${(cfg.sbMetric === 'qstm' ? SB_LENS_Q : SB_LENS).map((n) => `<option value="${n}" ${n === sbLenOf(cfg) ? 'selected' : ''}>${n}手</option>`).join('')}</select>
         <span class="sub">〜</span><select id="sblenmax">${(cfg.sbMetric === 'qstm' ? SB_LENS_Q : SB_LENS).map((n) => `<option value="${n}" ${n === sbLenMaxOf(cfg) ? 'selected' : ''}>${n}手</option>`).join('')}</select></div></div>`}
-      <div class="sub desc">FBだけ揃った状態から、${cfg.sbBy === 'dr' ? `squareの3つのピースが選んだ位置・向きにある${isLearn ? 'ケース' : '問題'}を出します。エッジのEOは、基準の色(DRはD色、FRはF色、BRはB色)がU/D面を向いていれば合っている、とします(FR・BRの位置にあるときはF/B面)。コーナーはD色がU/D面なら合っていて、そうでなければD色がU/D面から外側に見て時計回り・反時計回りどちらの隣にあるかで分けます。${isLearn ? '' : '最短手数は問題文に表示されます。'}` : `${cfg.sbSide === 'both' ? 'Front と Back の両方の最短手数' : '選んだsquareの最短手数'}が${cfg.sbMetric === 'qstm' ? 'QSTM' : 'STM'}で${sbLenLabel(cfg)}(両端を含む)の${isLearn ? 'ケース' : '問題'}を出します。`}${isLearn ? '条件に合うケースを一覧にして、最短手順で揃うアニメーションを流します。タップするとそのケースの詳細が見られます。' : "U' U M' M r r' R R' のボタンを順に押して手順を入力し(M' R は r、M R' は r' に自動変換)、squareがSTMかQSTMのどちらかで最短手数で揃えば正解です(揃っても手数が多いと不正解)。"}</div>`;
+      <div class="sub desc">FBだけ揃った状態から、${cfg.sbBy === 'dr' ? `squareの3つのピースが選んだ位置・向きにある${isLearn ? 'ケース' : '問題'}を出します。エッジのEOは、基準の色(DRはD色、FRはF色、BRはB色)がU/D面を向いていれば合っている、とします(FR・BRの位置にあるときはF/B面)。コーナーはD色がU/D面なら合っていて、そうでなければD色がU/D面から外側に見て時計回り・反時計回りどちらの隣にあるかで分けます。${isLearn ? '' : '最短手数は問題文に表示されます。'}` : `${cfg.sbSide === 'both' ? 'Front と Back の両方の最短手数' : '選んだsquareの最短手数'}が${cfg.sbMetric === 'qstm' ? 'QSTM' : 'STM'}で${sbLenLabel(cfg)}(両端を含む)の${isLearn ? 'ケース' : '問題'}を出します。`}${isLearn ? '条件に合うケースを一覧にして、最短手順で揃うアニメーションを流します。タップするとそのケースの詳細が見られます。' : "U' U M' M r r' R R' のボタンを順に押して手順を入力し(M' R は r、M R' は r' に自動変換)、squareがSTMかQSTMのどちらかで最短手数で揃えば正解です(揃っても手数が多いと不正解)。"}</div>`}`;
 }
 
 // 練習・学習の設定のボタン操作(画面にある要素だけつなぐ)
@@ -356,7 +356,7 @@ function bindOpts(cfg, update, rerender) {
     if (!kit.count(lseEoCond(cfg))) app.querySelectorAll('#go-practice, #go-learn').forEach((b) => { b.disabled = true; });
   }
   if ($('#sbby')) {
-    $('#sbby').onclick = (e) => { const b = e.target.closest('[data-by]'); if (b) update({ sbBy: b.dataset.by }); };
+    $('#sbby').onclick = (e) => { const b = e.target.closest('[data-by]'); if (b) update(b.dataset.by === 'search' ? { ssSearch: true } : { sbBy: b.dataset.by, ssSearch: false }); };
     const [kLo, kHi] = cfg.sbMetric === 'qstm' ? ['sbLenQ', 'sbLenQMax'] : ['sbLen', 'sbLenMax'];
     if ($('#sblen')) $('#sblen').onchange = (e) => { const v = Number(e.target.value); update({ [kLo]: v, [kHi]: Math.max(v, sbLenMaxOf(cfg)) }); };
     if ($('#sblenmax')) $('#sblenmax').onchange = (e) => { const v = Number(e.target.value); update({ [kHi]: v, [kLo]: Math.min(v, sbLenOf(cfg)) }); };
@@ -392,7 +392,7 @@ function bindOpts(cfg, update, rerender) {
     single('#sbori', 'sbOri');
     single('#sbe2ori', 'sbE2Ori');
     single('#sbcoori', 'sbCoOri');
-    if (cfg.sbBy === 'dr' && !sbPieceCount(pieceCond(cfg))) app.querySelectorAll('#go-practice, #go-learn').forEach((b) => { b.disabled = true; });
+    if (cfg.sbBy === 'dr' && !(app.querySelector('#go-learn') && cfg.ssSearch) && !sbPieceCount(pieceCond(cfg))) app.querySelectorAll('#go-practice, #go-learn').forEach((b) => { b.disabled = true; });
   }
   if ($('#sbside')) $('#sbside').onclick = (e) => { const b = e.target.closest('[data-side]'); if (b) update({ sbSide: b.dataset.side }); };
   // CMLL(練習は sets / excluded、学習の手順表は lsets / lexcluded)
@@ -467,8 +467,7 @@ function renderHome() {
 // ---------------- 学習 ----------------
 function learnCfgOf(cfg) {
   const it = learnItemOf(cfg);
-  if (it === 'sbLearn') return learnSideFix({ ...cfg, menu: 'sbLearn' });
-  if (it === 'sbSearch') return { ...cfg, menu: 'sbSearch' };
+  if (it === 'ss') return learnSideFix({ ...cfg, menu: 'sbLearn' });
   if (it === 'eolrb') return { ...cfg, menu: 'eolrb' };
   return cfg;
 }
@@ -482,11 +481,10 @@ function renderLearnTab() {
   const slot = S.get().settings.algSlot;
   const nL = learnCases(cfg).length;
   let opts = '', summary = '';
-  if (it === 'sbSearch') {
-    summary = 'SB検索 ・ キューブをタップしてケースを指定';
-    opts = '<div class="sub">squareを作る3つのピース(DRエッジ・FR/BRエッジ・DRF/DRBコーナー)それぞれについて、R面の色のステッカーがある場所を3Dキューブをタップして指定すると、そのケースの最短手順(QSTM / STM)と揃うアニメーションを表示します。指定していないピースがあるときは、条件に合うケースを一覧で見られます。</div>';
-  } else if (it === 'sbLearn') {
-    summary = `SB学習 ・ ${SQ_LABEL[cfg.sbSide]} ・ ${cfg.sbBy === 'dr' ? pieceLabel(cfg) : `${cfg.sbMetric === 'qstm' ? 'QSTM ' : ''}${sbLenLabel(cfg)}`} ・ ${learnList(cfg).length}ケース`;
+  if (it === 'ss') {
+    // SS(SB検索と SB学習をまとめたもの): 条件の 1 つとして「キューブで指定」(= SB検索)
+    summary = cfg.ssSearch ? `SS ・ ${SQ_LABEL[cfg.sbSide]} ・ キューブで指定`
+      : `SS ・ ${SQ_LABEL[cfg.sbSide]} ・ ${cfg.sbBy === 'dr' ? pieceLabel(cfg) : `${cfg.sbMetric === 'qstm' ? 'QSTM ' : ''}${sbLenLabel(cfg)}`} ・ ${learnList(cfg).length}ケース`;
     opts = sbOpts(cfg, true);
   } else if (it === 'algs') {
     summary = `CMLL 手順表 ・ ${nL === CMLL_CASES.length ? '全ケース' : `${nL}ケース`} ・ ${SLOT_NAMES[slot]}`;
@@ -510,8 +508,7 @@ function renderLearnTab() {
   if (itemEl) itemEl.onchange = (e) => update({ litem: e.target.value });
   if (!it) return;
   app.querySelector('#go-learn').onclick = () => {
-    if (it === 'sbSearch') openSearch(cfg);
-    else if (it === 'sbLearn') openLearn(cfg);
+    if (it === 'ss') (cfg.ssSearch ? openSearch(cfg) : openLearn(cfg));
     else if (it === 'algs') { learn = { mode: 'cmll', list: learnCases(cfg), detail: null }; render(); }
     else if (it === 'eolrb') { learn = { mode: 'eolrb', cfg, list: eolrbSamples(cfg), detail: null }; render(); }
   };
@@ -1699,7 +1696,7 @@ function renderLearn() {
   app.innerHTML = `
     <div class="quiz-top">
       <button class="x" id="lclose">✕</button>
-      <div style="text-align:center;flex:1;min-width:0"><div style="font-weight:800">SB 学習 ・ ${SQ_LABEL[cfg.sbSide]}</div><div class="sub">${esc(cond)} ・ ${list.length}ケース</div></div>
+      <div style="text-align:center;flex:1;min-width:0"><div style="font-weight:800">SS ・ ${SQ_LABEL[cfg.sbSide]}</div><div class="sub">${esc(cond)} ・ ${list.length}ケース</div></div>
       <div style="width:40px"></div>
     </div>
     <div class="dbar"><button class="chip dchip" id="lplay">${learn.paused ? '▶ 全て再生' : '⏸ 全て停止'}</button>${showDChip()}</div>
@@ -2014,7 +2011,7 @@ function renderSearch() {
   app.innerHTML = `
     <div class="quiz-top">
       <button class="x" id="sclose">✕</button>
-      <div style="text-align:center;flex:1;min-width:0"><div style="font-weight:800">SB 検索</div><div class="sub">R面の色(${rCol})のステッカーの位置をタップ</div></div>
+      <div style="text-align:center;flex:1;min-width:0"><div style="font-weight:800">SS ・ キューブで指定</div><div class="sub">R面の色(${rCol})のステッカーの位置をタップ</div></div>
       <div style="width:40px"></div>
     </div>
     <div class="wide2"><div class="wmain">
