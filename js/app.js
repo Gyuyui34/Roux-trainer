@@ -3,7 +3,7 @@ import * as FX from './fx.js';
 import { generate, AFTER_TARGETS, ulurStickers, ulurLabels, DRILLS, CMLL_CASES, cmllDone, identifyCmll, solvesCase, solvesSquare, mergeMoves, qtmLen, DR_POSITIONS, DR_ORIS, CORNER_POSITIONS, CO_ORIS, sbPieceCount, sbCatalog, sbCaseProblem, sbHintNext, sbSearch, sbPlaceSpots, slotOf, SEARCH_PIECES, LSE_POS, eoAction, eoApply, eoActionKey } from './drills.js';
 import { CMLL_SETS } from './cmll.js';
 import { CubeView, ORIENTATIONS, COLOR_JA, COLOR_HEX, schemeFor } from './view3d.js';
-import { applyAlg, solved, parseAlg, STICKERS, FACES } from './cube.js';
+import { applyAlg, solved, parseAlg, invertAlg, STICKERS, FACES } from './cube.js';
 import { Player, u2p, invMove } from './player.js';
 import { EDGE_POS, BAD_COUNTS, START_LENS, eoCount, solvesEo } from './lse.js';
 import { LR_BAD_COUNTS, EOLR_LENS, eolrCount, solvesEolr } from './eolr.js';
@@ -14,7 +14,7 @@ const modalRoot = document.getElementById('modal-root');
 let tab = 'home';
 let quiz = null;
 let pendingReload = false; // 新しい版に入れ替わり、読み込み直しを待っている
-let historyTab = 'calendar';
+let settingsPage = null; // 設定タブの中の画面('algs' = CMLL 手順表)
 let selectedDay = S.dayKey();
 
 // 出題モード → 記録のキー(AUF なし / AUF ランダムで記録を分ける)
@@ -97,7 +97,7 @@ const learnSideFix = (cfg) => (cfg.sbSide === 'both' ? { ...cfg, sbSide: 'front'
 
 // 練習設定(前回の設定を引き継ぐ)
 function practiceCfg() {
-  const cfg = { auf: 'none', kind: 'alg', menu: 'cmll', sbMin: 2, sbMax: 9, sbMinQ: 2, sbMaxQ: 11, sbSqMetric: 'stm', sbLen: 5, sbLenQ: 8, sbLenMax: 5, sbLenQMax: 8, sbMetric: 'stm', sbSide: 'front', sbBy: 'len', sbDr: [...DR_POSITIONS], sbOri: 'any', sbE2: [...DR_POSITIONS], sbE2Ori: 'any', sbCo: [...CORNER_POSITIONS], sbCoOri: 'any', sbPick: ['dr'], eoBy: 'len', eoLen: 5, eoCounts: [...BAD_COUNTS], eoPos: {}, lrBy: 'len', lrLen: 7, lrCounts: [...LR_BAD_COUNTS], lrPos: {}, lrUL: [...EDGE_POS], lrUR: [...EDGE_POS], lrbBy: 'len', lrbLen: 8, lrbCounts: [...LR_BAD_COUNTS], lrbPos: {}, lrbUL: [...EDGE_POS], lrbUR: [...EDGE_POS], ...(S.get().lastPractice || { drill: 'cmll', sets: [...CMLL_SETS], weak: true, testN: 10 }) };
+  const cfg = { auf: 'none', kind: 'alg', menu: 'cmll', sbMin: 2, sbMax: 9, sbMinQ: 2, sbMaxQ: 11, sbSqMetric: 'stm', sbLen: 5, sbLenQ: 8, sbLenMax: 5, sbLenQMax: 8, sbMetric: 'stm', sbSide: 'front', sbBy: 'len', sbDr: [...DR_POSITIONS], sbOri: 'any', sbE2: [...DR_POSITIONS], sbE2Ori: 'any', sbCo: [...CORNER_POSITIONS], sbCoOri: 'any', sbPick: ['dr'], eoBy: 'len', eoLen: 5, eoCounts: [...BAD_COUNTS], eoPos: {}, lrBy: 'len', lrLen: 7, lrCounts: [...LR_BAD_COUNTS], lrPos: {}, lrUL: [...EDGE_POS], lrUR: [...EDGE_POS], lrbBy: 'len', lrbLen: 8, lrbCounts: [...LR_BAD_COUNTS], lrbPos: {}, lrbUL: [...EDGE_POS], lrbUR: [...EDGE_POS], lsets: [...CMLL_SETS], lexcluded: [], lcat: 'cmll', litem: null, ...(S.get().lastPractice || { drill: 'cmll', sets: [...CMLL_SETS], weak: true, testN: 10 }) };
   // 以前の設定で上限と下限が近すぎる場合は広げる
   if (!['any', 'good', 'bad'].includes(cfg.sbOri)) cfg.sbOri = 'any';
   if (!['any', 'good', 'bad'].includes(cfg.sbE2Ori)) cfg.sbE2Ori = 'any';
@@ -111,7 +111,15 @@ function practiceCfg() {
   if (!(cfg.sbLenMax >= cfg.sbLen)) cfg.sbLenMax = cfg.sbLen;
   if (!(cfg.sbLenQMax >= cfg.sbLenQ && cfg.sbLenQMax <= 11)) cfg.sbLenQMax = cfg.sbLenQ;
   if (!MENU_LABEL[cfg.menu]) cfg.menu = 'cmll';
-  if (!KIND_LABEL[cfg.kind] || (cfg.kind === 'solve' && !isWide())) cfg.kind = 'alg';
+  // すっきり版: 練習は CMLL(EO / AUF / UL/UR)・SB 手順入力・LSE EOLRb だけ
+  const catOf = (m) => (m === 'cmll' ? 'cmll' : m.startsWith('sb') ? 'sb' : 'lse');
+  if (!CATS[cfg.cat]) cfg.cat = catOf(cfg.menu);
+  if (cfg.cat !== 'fb') cfg.menu = CAT_MENU[cfg.cat];
+  else if (!Object.values(CAT_MENU).includes(cfg.menu)) cfg.menu = 'cmll';
+  if (!PRACTICE_ITEMS.cmll[cfg.kind]) cfg.kind = 'eo';
+  if (!CATS[cfg.lcat]) cfg.lcat = 'cmll';
+  if (!Array.isArray(cfg.lsets) || !cfg.lsets.length) cfg.lsets = [...CMLL_SETS];
+  if (!Array.isArray(cfg.lexcluded)) cfg.lexcluded = [];
   if (!['len', 'pos'].includes(cfg.eoBy)) cfg.eoBy = 'len';
   if (!START_LENS.includes(cfg.eoLen)) cfg.eoLen = 5;
   if (!Array.isArray(cfg.eoCounts) || !cfg.eoCounts.length) cfg.eoCounts = [...BAD_COUNTS];
@@ -146,6 +154,7 @@ document.addEventListener('pointerdown', () => FX.unlockAudio(), { once: true })
 
 function switchTab(t) {
   tab = t;
+  settingsPage = null;
   closeLearnState();
   document.querySelectorAll('#tabbar button').forEach((b) => b.classList.toggle('active', b.dataset.tab === t));
   render();
@@ -154,15 +163,14 @@ function switchTab(t) {
 function render() {
   document.body.classList.toggle('quiz-mode', !!quiz);
   document.body.classList.toggle('learn-mode', !quiz && !!learn);
-  document.body.classList.toggle('home-mode', !quiz && !learn && tab === 'home');
   if (quiz) return;
   if (pendingReload && !learn) { location.reload(); return; }
   window.scrollTo(0, 0);
-  if (learn) { learn.mode === 'search' ? renderSearch() : learn.detail != null ? renderLearnDetail() : renderLearn(); return; }
+  if (learn) { learn.mode === 'search' ? renderSearch() : learn.mode === 'cmll' ? renderCmllLearn() : learn.mode === 'eolrb' ? renderEolrbLearn() : learn.detail != null ? renderLearnDetail() : renderLearn(); return; }
   if (tab === 'home') renderHome();
+  if (tab === 'learn') renderLearnTab();
   if (tab === 'history') renderHistory();
-  if (tab === 'settings') renderSettings();
-  if (tab === 'algs') renderAlgs();
+  if (tab === 'settings') (settingsPage === 'algs' ? renderAlgs() : renderSettings());
 }
 
 function toast(text) {
@@ -224,6 +232,7 @@ function mergeEvents(events) {
 }
 
 function handleEvents(events) {
+  return; // すっきり版: ログインボーナス・レベル・ノルマ・バッジ・レートの演出は出さない
   for (const ev of mergeEvents(events)) {
     if (ev.type === 'goal') {
       FX.sfxFanfare();
@@ -247,58 +256,51 @@ function handleEvents(events) {
   }
 }
 
-// ---------------- ホーム ----------------
-function renderHome() {
+// ---------------- ホーム(練習) / 学習 の選択 ----------------
+// プルダウン 1 = 分類、プルダウン 2 = 項目。FB はまだ項目がない
+const CATS = { fb: 'FB', sb: 'SB', cmll: 'CMLL', lse: 'LSE' };
+const PRACTICE_ITEMS = { fb: {}, sb: { sbSolve: '手順入力' }, cmll: { eo: 'EO', after: 'AUF', edge: 'UL/UR' }, lse: { eolrb: 'EOLRb' } };
+const LEARN_ITEMS = { fb: {}, sb: { sbSearch: 'SB検索', sbLearn: 'SB学習' }, cmll: { algs: '手順表' }, lse: { eolrb: 'EOLRb' } };
+const CAT_MENU = { sb: 'sbSolve', cmll: 'cmll', lse: 'eolrb' };
+const practiceItem = (cfg) => (cfg.cat === 'cmll' ? cfg.kind : cfg.cat === 'fb' ? null : CAT_MENU[cfg.cat]);
+const learnItemOf = (cfg) => {
+  const items = LEARN_ITEMS[cfg.lcat] || {};
+  return items[cfg.litem] ? cfg.litem : Object.keys(items)[0] || null;
+};
+const selectsHtml = (cat, items, item) => `<div class="selrow">
+    <select id="cat">${Object.entries(CATS).map(([k, v]) => `<option value="${k}" ${cat === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
+    ${Object.keys(items).length ? `<select id="item">${Object.entries(items).map(([k, v]) => `<option value="${k}" ${item === k ? 'selected' : ''}>${v}</option>`).join('')}</select>` : ''}
+  </div>`;
+const notYet = (cat) => `<div class="sub">${CATS[cat]}はまだありません(今後追加するかもしれません)。</div>`;
+
+// CMLL の練習設定(EO / AUF / UL/UR)
+function cmllOpts(cfg) {
   const d = S.get();
-  const lv = S.levelInfo();
-  const streak = S.streakNow();
-  const t = S.today();
-  const todayN = Object.values(t.practice).reduce((a, x) => a + x.n + x.testN, 0);
-  const goal = d.settings.dailyGoal;
-  let cfg = practiceCfg();
-  if (cfg.menu === 'sbLearn') cfg = learnSideFix(cfg);
   const nSel = selectedCases(cfg).length;
-  const setsLabel = nSel === CMLL_CASES.length ? '全ケース' : (cfg.excluded || []).some((n) => cfg.sets.includes(n.split(' ')[0])) ? `${nSel}ケース` : cfg.sets.join(' / ');
-  const reviewN = liveMistakes().length;
-  const isSb = cfg.menu === 'sb';
-  const isLearn = cfg.menu === 'sbLearn';
-  const isSearch = cfg.menu === 'sbSearch';
-  const isSolve = cfg.menu === 'sbSolve' || isLearn;
-  const isEo = !!EO_KIT[cfg.menu];
-  const kit = EO_KIT[cfg.menu];
-  // SB 手数当ての範囲は STM と QSTM で別々に覚える
-  const sqQ = cfg.sbSqMetric === 'qstm';
-  const sbMin = sqQ ? cfg.sbMinQ : cfg.sbMin, sbMax = sqQ ? cfg.sbMaxQ : cfg.sbMax;
-  const sqLens = sqQ ? SB_LENS_Q : SB_LENS;
-  const rateDrill = !isLearn && RATE_MENUS[cfg.menu];
-  const rt = rateDrill ? S.ratingOf(rateDrill) : null;
-  const rToday = rateDrill ? S.ratingToday(rateDrill) : 0;
-  const nextRank = rateDrill ? S.RANKS[S.rankIndex(rt.r) + 1] : null;
-  app.innerHTML = `<div class="hgrid"><div class="hstat">
-    <div class="row between" style="margin-bottom:12px">
-      <div class="row"><div class="lvl"><span>Lv</span><b>${lv.level}</b></div>
-        <div style="width:160px"><div class="sub">次のレベルまで ${lv.need - lv.into} XP</div><div class="bar"><i style="width:${pct(lv.into, lv.need)}%"></i></div></div></div>
-      <div class="sub" style="text-align:right">累計<br><b style="color:var(--text)">${d.xp} XP</b></div>
-    </div>
-    <div class="card">
-      <div class="streak">
-        <div class="flame ${t.goalDone ? '' : 'off'}">🔥</div>
-        <div style="flex:1">
-          <div class="big">${streak}<span style="font-size:15px"> 日連続</span></div>
-          <div class="sub">${t.goalDone ? '今日のノルマ達成済み!' : streak ? 'ノルマ達成で連続記録が伸びます' : 'ノルマ達成で1日目スタート'}(最高 ${d.streak.best} 日)</div>
-        </div>
-      </div>
-      ${stampCard(streak, t.goalDone)}
-      <div class="goal-ring">
-        <div style="flex:1"><div class="row between sub"><span>今日のノルマ</span><span><b style="color:var(--text)">${Math.min(todayN, goal)}</b> / ${goal} 問</span></div>
-        <div class="bar" style="margin-top:4px"><i style="width:${Math.min(100, pct(todayN, goal))}%"></i></div></div>
-      </div>
-    </div></div><div class="hplay">
-    <h2>練習の設定</h2>
-    <div class="card">
-      <div class="opt"><span class="sub">練習メニュー</span>
-        <div class="chips" id="menu">${Object.entries(MENU_LABEL).map(([k, v]) => `<button class="chip ${cfg.menu === k ? 'on' : ''}" data-menu="${k}">${v}</button>`).join('')}</div></div>
-      ${isSearch ? `<div class="sub desc">squareを作る3つのピース(DRエッジ・FR/BRエッジ・DRF/DRBコーナー)それぞれについて、R面の色のステッカーがある場所を3Dキューブをタップして指定すると、そのケースの最短手順(QSTM / STM)と揃うアニメーションを表示します。指定していないピースがあるときは、条件に合うケースを一覧で見られます。</div>` : isEo ? lseEoOpts(cfg) : isSolve ? `<div class="opt"><span class="sub">square</span>
+  return `<div class="opt"><span class="sub">手順</span>
+        <div class="chips" id="slothome">${Object.entries(SLOT_NAMES).map(([k, v]) => `<button class="chip ${d.settings.algSlot === k ? 'on' : ''}" data-slot="${k}">${v}</button>`).join('')}</div></div>
+      ${cfg.kind === 'after' ? `<div class="opt"><span class="sub">答える色</span>
+        <div class="chips" id="aftertarget">${AFTER_TARGETS.map((f) => `<button class="chip ${afterTargetsOf(cfg).includes(f) ? 'on' : ''}" data-target="${f}">${f}面色(${COLOR_JA[schemeFor(d.settings.up, d.settings.front)[FACES.indexOf(f)]]})</button>`).join('')}</div></div>` : ''}
+      <div class="opt"><span class="sub">AUF</span>
+        <div class="chips" id="aufmode">${Object.entries(AUF_LABEL).map(([k, v]) => `<button class="chip ${cfg.auf === k ? 'on' : ''}" data-auf="${k}">${v}</button>`).join('')}</div></div>
+      ${cfg.kind === 'edge' ? `<div class="opt"><span class="sub">ULとURの区別</span>
+        <div class="chips" id="edgedist">${[[true, '区別する'], [false, '区別しない']].map(([v, l]) => `<button class="chip ${(cfg.edgeDistinct !== false) === v ? 'on' : ''}" data-dist="${v}">${l}</button>`).join('')}</div></div>` : ''}
+      ${(cfg.kind === 'after' || cfg.kind === 'edge') && cfg.auf === 'random' ? `<div class="opt"><span class="sub">手順の前のAUF</span>
+        <div class="chips" id="afteraufs">${PRE_AUFS.map((a) => `<button class="chip ${preAufsOf(cfg).includes(a) ? 'on' : ''}" data-fa="${a}">${a || 'なし'}</button>`).join('')}</div></div>` : ''}
+      <div class="opt" style="margin-bottom:0"><span class="sub">ケース</span></div>
+      <div class="chips" id="sets">${CMLL_SETS.map((s) => `<button class="chip ${cfg.sets.includes(s) ? 'on' : ''}" data-set="${s}">${s}</button>`).join('')}</div>
+      <button class="btn" id="pickcases" style="margin:10px 0 0;padding:11px;font-size:15px">ケースを個別に選ぶ<small>選択中 ${nSel} / 42 ケース</small></button>
+      <label class="set" style="border:0;padding-bottom:0"><span>苦手なケースを多めに出す<br><span class="sub">正答率が低いケースほど出やすくなります</span></span><input type="checkbox" id="weak" ${cfg.weak ? 'checked' : ''}></label>
+      <div class="sub desc">${cfg.kind === 'edge'
+        ? `${cfg.auf === 'random' ? '向きがランダムに変わります。手順の前のAUFは自分で判断し、' : ''}手順表の手順を回した後、ULエッジとURエッジ(回す前の盤面で強調表示)がLSEのどの位置にあるかを答えます。${cfg.edgeDistinct === false ? 'ULとURは区別せず、2つの位置だけ答えます。' : ''}`
+        : cfg.kind === 'after'
+        ? `${cfg.auf === 'random' ? '向きがランダムに変わります。手順の前のAUFは自分で判断し(答えるのは面だけ)、' : ''}手順表の手順を回した後、${afterTargetsOf(cfg).length > 1 ? `選んだ色(${afterTargetsOf(cfg).join('・')}面色から1問ごとにランダム)` : afterTargetsOf(cfg)[0] === 'L' ? 'FBのL面と同じ色' : `${afterTargetsOf(cfg)[0]}面のセンターと同じ色`}のU面コーナーのステッカーが前・右・後・左のどの面にあるか(=最後のAUF)を答えます。`
+        : (cfg.auf === 'random' ? '向きがランダムに変わります。手順の前のAUFを選び、手順表の手順を回した後に向きが揃っていないLSEのエッジをすべて選びます。' : '手順表の手順を回した後、向きが揃っていないLSEのエッジをすべて選びます。')}</div>`;
+}
+
+// SB の設定(手順入力 / SB学習)
+function sbOpts(cfg, isLearn) {
+  return `<div class="opt"><span class="sub">square</span>
         <div class="chips" id="sbside">${Object.entries(isLearn ? SQ_LABEL : { ...SQ_LABEL, both: '短い方' }).map(([k, v]) => `<button class="chip ${cfg.sbSide === k ? 'on' : ''}" data-side="${k}">${v}</button>`).join('')}</div></div>
       <div class="opt"><span class="sub">出題条件</span>
         <div class="chips" id="sbby">${[['len', '最短手数'], ...(cfg.sbSide === 'both' ? [] : [['dr', 'ピースの位置と向き']])].map(([k, v]) => `<button class="chip ${cfg.sbBy === k ? 'on' : ''}" data-by="${k}">${v}</button>`).join('')}</div></div>
@@ -306,76 +308,20 @@ function renderHome() {
         <div class="row" style="gap:6px"><div class="chips" id="sbmetric">${[['stm', 'STM'], ['qstm', 'QSTM']].map(([k, v]) => `<button class="chip ${cfg.sbMetric === k ? 'on' : ''}" data-metric="${k}">${v}</button>`).join('')}</div>
         <select id="sblen">${(cfg.sbMetric === 'qstm' ? SB_LENS_Q : SB_LENS).map((n) => `<option value="${n}" ${n === sbLenOf(cfg) ? 'selected' : ''}>${n}手</option>`).join('')}</select>
         <span class="sub">〜</span><select id="sblenmax">${(cfg.sbMetric === 'qstm' ? SB_LENS_Q : SB_LENS).map((n) => `<option value="${n}" ${n === sbLenMaxOf(cfg) ? 'selected' : ''}>${n}手</option>`).join('')}</select></div></div>`}
-      <div class="sub desc">FBだけ揃った状態から、${cfg.sbBy === 'dr' ? `squareの3つのピースが選んだ位置・向きにある${isLearn ? 'ケース' : '問題'}を出します。エッジのEOは、基準の色(DRはD色、FRはF色、BRはB色)がU/D面を向いていれば合っている、とします(FR・BRの位置にあるときはF/B面)。コーナーはD色がU/D面なら合っていて、そうでなければD色がU/D面から外側に見て時計回り・反時計回りどちらの隣にあるかで分けます。${isLearn ? '' : '最短手数は問題文に表示されます。'}` : `${cfg.sbSide === 'both' ? 'Front と Back の両方の最短手数' : '選んだsquareの最短手数'}が${cfg.sbMetric === 'qstm' ? 'QSTM' : 'STM'}で${sbLenLabel(cfg)}(両端を含む)の${isLearn ? 'ケース' : '問題'}を出します。`}${isLearn ? '条件に合うケースを一覧にして、最短手順で揃うアニメーションを流します。タップするとそのケースの詳細が見られます。' : "U' U M' M r r' R R' のボタンを順に押して手順を入力し(M' R は r、M R' は r' に自動変換)、squareがSTMかQSTMのどちらかで最短手数で揃えば正解です(揃っても手数が多いと不正解)。"}</div>` : isSb ? `<div class="opt"><span class="sub">最短手数の範囲</span>
-        <div class="chips" id="sqmetric" style="margin-bottom:6px">${[['stm', 'STM'], ['qstm', 'QSTM']].map(([k, v]) => `<button class="chip ${cfg.sbSqMetric === k ? 'on' : ''}" data-metric="${k}">${v}</button>`).join('')}</div>
-        <div class="row" style="gap:6px"><select id="sbmin">${sqLens.slice(0, -SB_GAP).map((n) => `<option value="${n}" ${n === sbMin ? 'selected' : ''}>${n}手</option>`).join('')}</select>
-        <span class="sub">〜</span><select id="sbmax">${sqLens.slice(SB_GAP).map((n) => `<option value="${n}" ${n === sbMax ? 'selected' : ''}>${n}手</option>`).join('')}</select></div></div>
-      <div class="sub desc">FBだけ揃った状態から、SBのsquare(DRエッジ+コーナー+エッジの2×2×1)を作る最短手数と、Front square / Back square のどちらが短いかを答えます。${sqQ ? '手数はQSTM(R r U M の90°を1手、180°は2手)で数えます。' : '手数はSTM(R r U M を1手、180°も1手)で数えます。'}同じ手数なら両方正解です。</div>` : `
-      <div class="opt"><span class="sub">問題の種類</span>
-        <div class="chips" id="kind">${Object.entries(kindLabels()).map(([k, v]) => `<button class="chip ${cfg.kind === k ? 'on' : ''}" data-kind="${k}">${v}</button>`).join('')}</div></div>
-      <div class="opt"><span class="sub">手順</span>
-        <div class="chips" id="slothome">${Object.entries(SLOT_NAMES).map(([k, v]) => `<button class="chip ${d.settings.algSlot === k ? 'on' : ''}" data-slot="${k}">${v}</button>`).join('')}</div></div>
-      ${cfg.kind === 'after' ? `<div class="opt"><span class="sub">答える色</span>
-        <div class="chips" id="aftertarget">${AFTER_TARGETS.map((f) => `<button class="chip ${afterTargetsOf(cfg).includes(f) ? 'on' : ''}" data-target="${f}">${f}面色(${COLOR_JA[schemeFor(d.settings.up, d.settings.front)[FACES.indexOf(f)]]})</button>`).join('')}</div></div>` : ''}
-      <div class="opt"><span class="sub">出題モード</span>
-        <div class="chips" id="aufmode">${Object.entries(AUF_LABEL).map(([k, v]) => `<button class="chip ${cfg.auf === k ? 'on' : ''}" data-auf="${k}">${v}</button>`).join('')}</div></div>
-      ${cfg.kind === 'edge' ? `<div class="opt"><span class="sub">ULとURの区別</span>
-        <div class="chips" id="edgedist">${[[true, '区別する'], [false, '区別しない']].map(([v, l]) => `<button class="chip ${(cfg.edgeDistinct !== false) === v ? 'on' : ''}" data-dist="${v}">${l}</button>`).join('')}</div></div>` : ''}
-      ${(cfg.kind === 'after' || cfg.kind === 'edge') && cfg.auf === 'random' ? `<div class="opt"><span class="sub">手順の前のAUF</span>
-        <div class="chips" id="afteraufs">${PRE_AUFS.map((a) => `<button class="chip ${preAufsOf(cfg).includes(a) ? 'on' : ''}" data-fa="${a}">${a || 'なし'}</button>`).join('')}</div></div>` : ''}
-      <div class="sub" style="margin:-4px 0 12px">${cfg.kind === 'solve'
-        ? `キーボードでバーチャルキューブを回してCMLLを揃えます(キー割り当ては csTimer と同じ)。${cfg.auf === 'random' ? '向きがランダムに変わるので、手順の前のAUFも自分で回します。' : '手順表の手順をそのままかけられる向きで出題します。'}F2Bを崩さずに4つのコーナーが揃えば完了です(最後のAUF・M列のずれ・持ち替えは問いません)。`
-        : cfg.kind === 'edge'
-        ? `${cfg.auf === 'random' ? '向きがランダムに変わります。手順の前のAUFは自分で判断し、' : ''}手順表の手順を回した後、ULエッジとURエッジ(回す前の盤面で強調表示)がLSEのどの位置にあるかを答えます。${cfg.edgeDistinct === false ? 'ULとURは区別せず、2つの位置だけ答えます。' : ''}`
-        : cfg.kind === 'after'
-        ? `${cfg.auf === 'random' ? '向きがランダムに変わります。手順の前のAUFは自分で判断し(答えるのは面だけ)、' : ''}手順表の手順を回した後、${afterTargetsOf(cfg).length > 1 ? `選んだ色(${afterTargetsOf(cfg).join('・')}面色から1問ごとにランダム)` : afterTargetsOf(cfg)[0] === 'L' ? 'FBのL面と同じ色' : `${afterTargetsOf(cfg)[0]}面のセンターと同じ色`}のU面コーナーのステッカーが前・右・後・左のどの面にあるか(=最後のAUF)を答えます。`
-        : cfg.kind === 'eo'
-        ? (cfg.auf === 'random' ? '向きがランダムに変わります。手順の前のAUFを選び、手順表の手順を回した後に向きが揃っていないLSEのエッジをすべて選びます。' : '手順表の手順を回した後、向きが揃っていないLSEのエッジをすべて選びます。')
-        : (cfg.auf === 'random' ? '向きがランダムに変わります。手順の前のAUFも選んで答えます。' : '手順表の手順をそのままかけられる向きで出題します。')}</div>
-      <div class="opt" style="margin-bottom:0"><span class="sub">CMLL のセット</span></div>
-      <div class="chips" id="sets">${CMLL_SETS.map((s) => `<button class="chip ${cfg.sets.includes(s) ? 'on' : ''}" data-set="${s}">${s}</button>`).join('')}</div>
-      <button class="btn" id="pickcases" style="margin:10px 0 0;padding:11px;font-size:15px">ケースを個別に選ぶ<small>選択中 ${nSel} / 42 ケース</small></button>
-      <label class="set" style="border:0;padding-bottom:0"><span>苦手なケースを多めに出す<br><span class="sub">正答率が低いケースほど出やすくなります</span></span><input type="checkbox" id="weak" ${cfg.weak ? 'checked' : ''}></label>`}
-    </div>
-    <div class="hgo">${isSearch ? '<button class="btn primary" id="go-search">🔍 検索をはじめる<small>SB 検索 ・ キューブをタップしてケースを指定</small></button>' : isLearn ? `<button class="btn primary" id="go-learn">ケース一覧を見る<small>SB 学習 ・ ${SQ_LABEL[cfg.sbSide]} ・ ${cfg.sbBy === 'dr' ? pieceLabel(cfg) : `${cfg.sbMetric === 'qstm' ? 'QSTM ' : ''}${sbLenLabel(cfg)}`} ・ ${learnList(cfg).length}ケース</small></button>` : `    <button class="btn primary" id="go-practice">練習スタート<small>${isEo ? `${kit.name} ・ ${lseEoLabel(cfg)}` : isSolve ? `SB 手順入力 ・ ${cfg.sbSide === 'both' ? 'Front/Backの短い方' : SQ_LABEL[cfg.sbSide]} ・ ${cfg.sbBy === 'dr' ? pieceLabel(cfg) : `${cfg.sbMetric === 'qstm' ? 'QSTM ' : ''}${sbLenLabel(cfg)}`}` : isSb ? `SB 手数当て ・ ${sqQ ? 'QSTM ' : ''}${sbMin === sbMax ? `${sbMin}手` : `${sbMin}〜${sbMax}手`}` : `${cfg.kind === 'eo' ? 'CMLL後のEO' : cfg.kind === 'edge' ? 'CMLL後のUL/UR' : cfg.kind === 'after' ? `CMLL後のAUF(${afterTargetsOf(cfg).join('・')}面色)` : cfg.kind === 'solve' ? 'CMLLを揃える' : 'CMLL'} ・ ${AUF_LABEL[cfg.auf]} ・ ${esc(setsLabel)} ・ ${SLOT_NAMES[d.settings.algSlot]}手順`}</small></button>
-    <div class="row" style="gap:10px">
-      <button class="btn blue" id="go-test" style="flex:1">⏱ テスト<small>${cfg.testN}問タイムアタック</small></button>
-      <button class="btn" id="go-review" style="flex:1" ${reviewN ? '' : 'disabled'}>🔁 復習<small>間違えた問題 ${reviewN}</small></button>
-    </div>
-    <div class="row" style="justify-content:center;gap:8px" id="testn">
-      <span class="sub">テスト問題数</span>${[10, 20, 42].map((n) => `<button class="chip ${cfg.testN === n ? 'on' : ''}" data-n="${n}">${n}</button>`).join('')}
-    </div>`}</div></div>
-    ${rateDrill ? `<div class="card ratecard"><div class="row between">
-      <div><div class="sub">${RATE_NAME[rateDrill]} のレート</div><div class="big">${rt.r}<span class="rtoday ${rToday >= 0 ? 'up' : 'down'}">今日 ${signed(rToday)}</span></div></div>
-      <div style="text-align:right">${rankBadge(rt.r)}<div class="sub" style="margin-top:4px">${nextRank ? `${nextRank.name}まで あと${nextRank.min - rt.r}` : '最高段位'}</div><div class="sub">最高 ${rt.best} ・ ${rt.n}問</div></div></div>
-      <button class="btn rated" id="go-rated">⚔ レート戦<small>今のレートに合う難しさ(最短 QSTM ${Math.max(1, Math.round(S.lenForRating(rt.r)))}手前後)で自動出題${cfg.menu === 'sbSolve' ? ` ・ ${cfg.sbSide === 'both' ? 'Front/Backの短い方' : SQ_LABEL[cfg.sbSide]}` : ''}</small></button>
-      <div class="sub rnote">難しい問題(最短手数が多い問題)に正解するほど大きく上がり、簡単な問題を間違えると大きく下がります。通常の練習とテストでも動きます。</div></div>` : ''}</div>
-  `;
-  const update = (patch) => { S.setLastPractice({ ...practiceCfg(), ...patch }); renderHome(); };
-  // パソコン表示では長い説明を2行に縮めておき、クリックで全部見せる
+      <div class="sub desc">FBだけ揃った状態から、${cfg.sbBy === 'dr' ? `squareの3つのピースが選んだ位置・向きにある${isLearn ? 'ケース' : '問題'}を出します。エッジのEOは、基準の色(DRはD色、FRはF色、BRはB色)がU/D面を向いていれば合っている、とします(FR・BRの位置にあるときはF/B面)。コーナーはD色がU/D面なら合っていて、そうでなければD色がU/D面から外側に見て時計回り・反時計回りどちらの隣にあるかで分けます。${isLearn ? '' : '最短手数は問題文に表示されます。'}` : `${cfg.sbSide === 'both' ? 'Front と Back の両方の最短手数' : '選んだsquareの最短手数'}が${cfg.sbMetric === 'qstm' ? 'QSTM' : 'STM'}で${sbLenLabel(cfg)}(両端を含む)の${isLearn ? 'ケース' : '問題'}を出します。`}${isLearn ? '条件に合うケースを一覧にして、最短手順で揃うアニメーションを流します。タップするとそのケースの詳細が見られます。' : "U' U M' M r r' R R' のボタンを順に押して手順を入力し(M' R は r、M R' は r' に自動変換)、squareがSTMかQSTMのどちらかで最短手数で揃えば正解です(揃っても手数が多いと不正解)。"}</div>`;
+}
+
+// 練習・学習の設定のボタン操作(画面にある要素だけつなぐ)
+function bindOpts(cfg, update, rerender) {
+  const $ = (s) => app.querySelector(s);
   app.querySelectorAll('.desc').forEach((el) => { el.onclick = () => el.classList.toggle('open'); });
-  app.querySelector('#menu').onclick = (e) => { const b = e.target.closest('[data-menu]'); if (b) update({ menu: b.dataset.menu }); };
-  if (isSearch) {
-    app.querySelector('#go-search').onclick = () => openSearch(cfg);
-    return;
-  }
-  if (isLearn) {
-    app.querySelector('#go-learn').onclick = () => openLearn(learnSideFix(practiceCfg()));
-  } else {
-    app.querySelector('#go-practice').onclick = () => startQuiz('practice');
-    if (rateDrill) app.querySelector('#go-rated').onclick = () => startQuiz('practice', { ...practiceCfg(), rated: true });
-    app.querySelector('#go-test').onclick = () => startQuiz('test');
-    app.querySelector('#go-review').onclick = () => startQuiz('review');
-    app.querySelector('#testn').onclick = (e) => { const b = e.target.closest('[data-n]'); if (b) update({ testN: Number(b.dataset.n) }); };
-  }
-  if (isEo) {
-    app.querySelector('#eoby').onclick = (e) => { const b = e.target.closest('[data-by]'); if (b) update({ [kit.by]: b.dataset.by }); };
-    const lenEl = app.querySelector('#eolen');
-    if (lenEl) lenEl.onchange = (e) => update({ [kit.len]: Number(e.target.value) });
-    const cntEl = app.querySelector('#eocnt');
+  const kit = EO_KIT[cfg.menu];
+  if ($('#eoby') && kit) {
+    $('#eoby').onclick = (e) => { const b = e.target.closest('[data-by]'); if (b) update({ [kit.by]: b.dataset.by }); };
+    if ($('#eolen')) $('#eolen').onchange = (e) => update({ [kit.len]: Number(e.target.value) });
     // 数は複数選択。問わない → 全部。問わない状態から押したらそれだけ。全部外れたら問わないに戻す
     const ALLC = kit.COUNTS;
-    if (cntEl) cntEl.onclick = (e) => {
+    if ($('#eocnt')) $('#eocnt').onclick = (e) => {
       const b = e.target.closest('[data-v]');
       if (!b) return;
       if (b.dataset.v === '*') { update({ [kit.counts]: [...ALLC] }); return; }
@@ -386,8 +332,7 @@ function renderHome() {
       update({ [kit.counts]: set.size ? ALLC.filter((x) => set.has(x)) : [...ALLC] });
     };
     // 位置はタップするたびに 問わない → 悪い → 合っている → 問わない
-    const posEl = app.querySelector('#eopos');
-    if (posEl) posEl.onclick = (e) => {
+    if ($('#eopos')) $('#eopos').onclick = (e) => {
       const b = e.target.closest('[data-pos]');
       if (!b) return;
       const cur = cfg[kit.pos][b.dataset.pos];
@@ -396,11 +341,9 @@ function renderHome() {
       if (nextV) pos[b.dataset.pos] = nextV; else delete pos[b.dataset.pos];
       update({ [kit.pos]: pos });
     };
-    const resetEl = app.querySelector('#eoposreset');
-    if (resetEl) resetEl.onclick = () => update({ [kit.pos]: {} });
-    // EOLR: UL・UR エッジの今の位置(複数選択、問わない = 全部)
+    if ($('#eoposreset')) $('#eoposreset').onclick = () => update({ [kit.pos]: {} });
     for (const [id, key] of [['#lrul', kit.ul], ['#lrur', kit.ur]]) {
-      const el = app.querySelector(id);
+      const el = $(id);
       if (el) el.onclick = (e) => {
         const b = e.target.closest('[data-pos]');
         if (!b) return;
@@ -410,34 +353,28 @@ function renderHome() {
         update({ [key]: set.size ? EDGE_POS.filter((x) => set.has(x)) : [...EDGE_POS] });
       };
     }
-    if (!kit.count(lseEoCond(cfg))) app.querySelectorAll('#go-practice, #go-test').forEach((b) => { b.disabled = true; });
-    return;
+    if (!kit.count(lseEoCond(cfg))) app.querySelectorAll('#go-practice, #go-learn').forEach((b) => { b.disabled = true; });
   }
-  if (isSolve) {
-    app.querySelector('#sbby').onclick = (e) => { const b = e.target.closest('[data-by]'); if (b) update({ sbBy: b.dataset.by }); };
-    const lenEl = app.querySelector('#sblen');
+  if ($('#sbby')) {
+    $('#sbby').onclick = (e) => { const b = e.target.closest('[data-by]'); if (b) update({ sbBy: b.dataset.by }); };
     const [kLo, kHi] = cfg.sbMetric === 'qstm' ? ['sbLenQ', 'sbLenQMax'] : ['sbLen', 'sbLenMax'];
-    if (lenEl) lenEl.onchange = (e) => { const v = Number(e.target.value); update({ [kLo]: v, [kHi]: Math.max(v, sbLenMaxOf(cfg)) }); };
-    const lenMaxEl = app.querySelector('#sblenmax');
-    if (lenMaxEl) lenMaxEl.onchange = (e) => { const v = Number(e.target.value); update({ [kHi]: v, [kLo]: Math.min(v, sbLenOf(cfg)) }); };
-    const metricEl = app.querySelector('#sbmetric');
-    if (metricEl) metricEl.onclick = (e) => { const b = e.target.closest('[data-metric]'); if (b) update({ sbMetric: b.dataset.metric }); };
-    // 位置は複数選択(1つ以上)、向きは1つ選ぶ
+    if ($('#sblen')) $('#sblen').onchange = (e) => { const v = Number(e.target.value); update({ [kLo]: v, [kHi]: Math.max(v, sbLenMaxOf(cfg)) }); };
+    if ($('#sblenmax')) $('#sblenmax').onchange = (e) => { const v = Number(e.target.value); update({ [kHi]: v, [kLo]: Math.min(v, sbLenOf(cfg)) }); };
+    if ($('#sbmetric')) $('#sbmetric').onclick = (e) => { const b = e.target.closest('[data-metric]'); if (b) update({ sbMetric: b.dataset.metric }); };
+    // 位置は複数選択(問わない = 全部。問わない状態から位置を押したらその位置だけ。全部外れたら問わないに戻す)、向きは1つ選ぶ
     const multi = (id, key, all) => {
-      const el = app.querySelector(id);
+      const el = $(id);
       if (el) el.onclick = (e) => {
         const b = e.target.closest('[data-pos]');
         if (!b) return;
         const p = b.dataset.pos;
-        // 問わない → 全部。問わない状態から位置を押したらその位置だけ。全部外れたら問わないに戻す
         if (p === '*') { update({ [key]: [...all] }); return; }
         const set = cfg[key].length === all.length ? new Set() : new Set(cfg[key]);
         set.has(p) ? set.delete(p) : set.add(p);
         update({ [key]: set.size ? all.filter((x) => set.has(x)) : [...all] });
       };
     };
-    const pickEl = app.querySelector('#sbpick');
-    if (pickEl) pickEl.onclick = (e) => {
+    if ($('#sbpick')) $('#sbpick').onclick = (e) => {
       const b = e.target.closest('[data-pick]');
       if (!b) return;
       const set = new Set(cfg.sbPick);
@@ -446,7 +383,7 @@ function renderHome() {
       update({ sbPick: PIECE_KEYS.filter((k) => set.has(k)) });
     };
     const single = (id, key) => {
-      const el = app.querySelector(id);
+      const el = $(id);
       if (el) el.onclick = (e) => { const b = e.target.closest('[data-ori]'); if (b) update({ [key]: b.dataset.ori }); };
     };
     multi('#sbdr', 'sbDr', DR_POSITIONS);
@@ -455,55 +392,130 @@ function renderHome() {
     single('#sbori', 'sbOri');
     single('#sbe2ori', 'sbE2Ori');
     single('#sbcoori', 'sbCoOri');
-    if (cfg.sbBy === 'dr' && !sbPieceCount(pieceCond(cfg))) app.querySelectorAll('#go-practice, #go-test, #go-learn').forEach((b) => { b.disabled = true; });
-    app.querySelector('#sbside').onclick = (e) => { const b = e.target.closest('[data-side]'); if (b) update({ sbSide: b.dataset.side }); };
-    return;
+    if (cfg.sbBy === 'dr' && !sbPieceCount(pieceCond(cfg))) app.querySelectorAll('#go-practice, #go-learn').forEach((b) => { b.disabled = true; });
   }
-  if (isSb) {
-    // 上限と下限は 3 手以上離す(選択肢の 4 つが範囲に収まるように)。片方を動かしたらもう片方も合わせる
-    const [kMin, kMax] = sqQ ? ['sbMinQ', 'sbMaxQ'] : ['sbMin', 'sbMax'];
-    app.querySelector('#sbmin').onchange = (e) => { const v = Number(e.target.value); update({ [kMin]: v, [kMax]: Math.max(v + SB_GAP, sbMax) }); };
-    app.querySelector('#sbmax').onchange = (e) => { const v = Number(e.target.value); update({ [kMax]: v, [kMin]: Math.min(v - SB_GAP, sbMin) }); };
-    app.querySelector('#sqmetric').onclick = (e) => { const b = e.target.closest('[data-metric]'); if (b) update({ sbSqMetric: b.dataset.metric }); };
-    return;
+  if ($('#sbside')) $('#sbside').onclick = (e) => { const b = e.target.closest('[data-side]'); if (b) update({ sbSide: b.dataset.side }); };
+  // CMLL(練習は sets / excluded、学習の手順表は lsets / lexcluded)
+  if ($('#sets')) {
+    const [kS, kE] = $('#sets').dataset.learn ? ['lsets', 'lexcluded'] : ['sets', 'excluded'];
+    $('#sets').onclick = (e) => {
+      const b = e.target.closest('[data-set]');
+      if (!b) return;
+      const sets = new Set(cfg[kS]);
+      sets.has(b.dataset.set) ? sets.delete(b.dataset.set) : sets.add(b.dataset.set);
+      if (!sets.size) { toast('1つ以上選んでください'); return; }
+      // セットを付け直したときは、そのセットのケースを全部選んだ状態に戻す
+      const excluded = (cfg[kE] || []).filter((n) => !(sets.has(b.dataset.set) && n.split(' ')[0] === b.dataset.set));
+      update({ [kS]: CMLL_SETS.filter((x) => sets.has(x)), [kE]: excluded });
+    };
+    $('#pickcases').onclick = () => openCasePicker(kS, kE, rerender);
   }
-  app.querySelector('#sets').onclick = (e) => {
-    const b = e.target.closest('[data-set]');
-    if (!b) return;
-    const sets = new Set(practiceCfg().sets);
-    sets.has(b.dataset.set) ? sets.delete(b.dataset.set) : sets.add(b.dataset.set);
-    if (!sets.size) { toast('1つ以上選んでください'); return; }
-    // セットを付け直したときは、そのセットのケースを全部選んだ状態に戻す
-    const excluded = (practiceCfg().excluded || []).filter((n) => !(sets.has(b.dataset.set) && n.split(' ')[0] === b.dataset.set));
-    update({ sets: CMLL_SETS.filter((x) => sets.has(x)), excluded });
-  };
-  app.querySelector('#pickcases').onclick = openCasePicker;
-  const aufEl = app.querySelector('#aufmode');
-  if (aufEl) aufEl.onclick = (e) => { const b = e.target.closest('[data-auf]'); if (b) update({ auf: b.dataset.auf }); };
-  app.querySelector('#slothome').onclick = (e) => { const b = e.target.closest('[data-slot]'); if (b) { S.updateSettings({ algSlot: b.dataset.slot }); renderHome(); } };
-  app.querySelector('#kind').onclick = (e) => { const b = e.target.closest('[data-kind]'); if (b) update({ kind: b.dataset.kind }); };
-  const distEl = app.querySelector('#edgedist');
-  if (distEl) distEl.onclick = (e) => { const b = e.target.closest('[data-dist]'); if (b) update({ edgeDistinct: b.dataset.dist === 'true' }); };
-  const faEl = app.querySelector('#afteraufs');
-  if (faEl) faEl.onclick = (e) => {
+  if ($('#aufmode')) $('#aufmode').onclick = (e) => { const b = e.target.closest('[data-auf]'); if (b) update({ auf: b.dataset.auf }); };
+  if ($('#slothome')) $('#slothome').onclick = (e) => { const b = e.target.closest('[data-slot]'); if (b) { S.updateSettings({ algSlot: b.dataset.slot }); rerender(); } };
+  if ($('#edgedist')) $('#edgedist').onclick = (e) => { const b = e.target.closest('[data-dist]'); if (b) update({ edgeDistinct: b.dataset.dist === 'true' }); };
+  if ($('#afteraufs')) $('#afteraufs').onclick = (e) => {
     const b = e.target.closest('[data-fa]');
     if (!b) return;
-    const cur = preAufsOf(practiceCfg());
+    const cur = preAufsOf(cfg);
     const a = b.dataset.fa;
     const next = cur.includes(a) ? cur.filter((x) => x !== a) : [...cur, a];
     if (!next.length) { toast('AUFは1つ以上選んでください'); return; }
     update({ afterPreAufs: PRE_AUFS.filter((x) => next.includes(x)) });
   };
-  const atEl = app.querySelector('#aftertarget');
-  if (atEl) atEl.onclick = (e) => { const b = e.target.closest('[data-target]'); if (!b) return;
+  if ($('#aftertarget')) $('#aftertarget').onclick = (e) => {
+    const b = e.target.closest('[data-target]');
+    if (!b) return;
     // 複数選べる。最後の 1 つは外せない
-    const cur = afterTargetsOf(practiceCfg());
+    const cur = afterTargetsOf(cfg);
     const f = b.dataset.target;
     const next = cur.includes(f) ? cur.filter((x) => x !== f) : [...cur, f];
     if (!next.length) { toast('色は1つ以上選んでください'); return; }
     update({ afterTargets: ['L', 'F', 'R', 'B'].filter((x) => next.includes(x)) });
   };
-  app.querySelector('#weak').onchange = (e) => update({ weak: e.target.checked });
+  if ($('#weak')) $('#weak').onchange = (e) => update({ weak: e.target.checked });
+}
+
+// ---------------- ホーム(練習) ----------------
+function renderHome() {
+  const cfg = practiceCfg();
+  const item = practiceItem(cfg);
+  const items = PRACTICE_ITEMS[cfg.cat];
+  const d = S.get();
+  const nSel = selectedCases(cfg).length;
+  const setsLabel = nSel === CMLL_CASES.length ? '全ケース' : `${nSel}ケース`;
+  const summary = cfg.cat === 'fb' ? 'FBはまだありません'
+    : cfg.cat === 'cmll' ? `CMLL ${items[cfg.kind]} ・ ${AUF_LABEL[cfg.auf]} ・ ${setsLabel} ・ ${SLOT_NAMES[d.settings.algSlot]}手順`
+    : cfg.cat === 'sb' ? `SB 手順入力 ・ ${cfg.sbSide === 'both' ? 'Front/Backの短い方' : SQ_LABEL[cfg.sbSide]} ・ ${cfg.sbBy === 'dr' ? pieceLabel(cfg) : `${cfg.sbMetric === 'qstm' ? 'QSTM ' : ''}${sbLenLabel(cfg)}`}`
+    : `LSE EOLRb ・ ${lseEoLabel(cfg)}`;
+  app.innerHTML = `
+    <button class="btn primary go" id="go-practice" ${cfg.cat === 'fb' ? 'disabled' : ''}>練習スタート<small>${esc(summary)}</small></button>
+    <div class="card">${selectsHtml(cfg.cat, items, item)}</div>
+    ${cfg.cat === 'fb' ? `<div class="card">${notYet('fb')}</div>` : `<h2>練習の設定</h2>
+    <div class="card">${cfg.cat === 'cmll' ? cmllOpts(cfg) : cfg.cat === 'sb' ? sbOpts(cfg, false) : lseEoOpts(cfg)}</div>`}`;
+  const update = (patch) => { S.setLastPractice({ ...practiceCfg(), ...patch }); renderHome(); };
+  app.querySelector('#cat').onchange = (e) => {
+    const cat = e.target.value;
+    update({ cat, ...(CAT_MENU[cat] ? { menu: CAT_MENU[cat] } : {}) });
+  };
+  const itemEl = app.querySelector('#item');
+  if (itemEl) itemEl.onchange = (e) => update(cfg.cat === 'cmll' ? { kind: e.target.value } : { menu: e.target.value });
+  if (cfg.cat === 'fb') return;
+  app.querySelector('#go-practice').onclick = () => startQuiz('practice');
+  bindOpts(cfg, update, renderHome);
+}
+
+// ---------------- 学習 ----------------
+function learnCfgOf(cfg) {
+  const it = learnItemOf(cfg);
+  if (it === 'sbLearn') return learnSideFix({ ...cfg, menu: 'sbLearn' });
+  if (it === 'sbSearch') return { ...cfg, menu: 'sbSearch' };
+  if (it === 'eolrb') return { ...cfg, menu: 'eolrb' };
+  return cfg;
+}
+const learnCases = (cfg) => CMLL_CASES.filter((c) => cfg.lsets.includes(c.set) && !(cfg.lexcluded || []).includes(c.name));
+
+function renderLearnTab() {
+  const base = practiceCfg();
+  const it = learnItemOf(base);
+  const cfg = learnCfgOf(base);
+  const items = LEARN_ITEMS[base.lcat];
+  const slot = S.get().settings.algSlot;
+  const nL = learnCases(cfg).length;
+  let opts = '', summary = '';
+  if (it === 'sbSearch') {
+    summary = 'SB検索 ・ キューブをタップしてケースを指定';
+    opts = '<div class="sub">squareを作る3つのピース(DRエッジ・FR/BRエッジ・DRF/DRBコーナー)それぞれについて、R面の色のステッカーがある場所を3Dキューブをタップして指定すると、そのケースの最短手順(QSTM / STM)と揃うアニメーションを表示します。指定していないピースがあるときは、条件に合うケースを一覧で見られます。</div>';
+  } else if (it === 'sbLearn') {
+    summary = `SB学習 ・ ${SQ_LABEL[cfg.sbSide]} ・ ${cfg.sbBy === 'dr' ? pieceLabel(cfg) : `${cfg.sbMetric === 'qstm' ? 'QSTM ' : ''}${sbLenLabel(cfg)}`} ・ ${learnList(cfg).length}ケース`;
+    opts = sbOpts(cfg, true);
+  } else if (it === 'algs') {
+    summary = `CMLL 手順表 ・ ${nL === CMLL_CASES.length ? '全ケース' : `${nL}ケース`} ・ ${SLOT_NAMES[slot]}`;
+    opts = `<div class="opt"><span class="sub">手順</span>
+        <div class="chips" id="slothome">${Object.entries(SLOT_NAMES).map(([k, v]) => `<button class="chip ${slot === k ? 'on' : ''}" data-slot="${k}">${v}</button>`).join('')}</div></div>
+      <div class="opt" style="margin-bottom:0"><span class="sub">ケース</span></div>
+      <div class="chips" id="sets" data-learn="1">${CMLL_SETS.map((s) => `<button class="chip ${cfg.lsets.includes(s) ? 'on' : ''}" data-set="${s}">${s}</button>`).join('')}</div>
+      <button class="btn" id="pickcases" style="margin:10px 0 0;padding:11px;font-size:15px">ケースを個別に選ぶ<small>選択中 ${nL} / 42 ケース</small></button>
+      <div class="sub" style="margin-top:10px">選んだケースの手順を一覧で表示します。ケースをタップすると、その手順のアニメーションが見られます。手順の編集は設定タブの「CMLL 手順表」でできます。</div>`;
+  } else if (it === 'eolrb') {
+    summary = `LSE EOLRb ・ ${lseEoLabel(cfg)}`;
+    opts = lseEoOpts(cfg).replace(/<div class="sub desc">[\s\S]*<\/div>$/, '<div class="sub desc">条件に合う形をランダムに12個並べ、QSTM最短の手順で揃うアニメーションを流します。タップするとその形の解答例を詳しく見られます。</div>');
+  }
+  app.innerHTML = `
+    <button class="btn primary go" id="go-learn" ${it ? '' : 'disabled'}>学習スタート<small>${esc(it ? summary : `${CATS[base.lcat]}はまだありません`)}</small></button>
+    <div class="card">${selectsHtml(base.lcat, items, it)}</div>
+    ${it ? `<h2>学習の設定</h2><div class="card">${opts}</div>` : `<div class="card">${notYet(base.lcat)}</div>`}`;
+  const update = (patch) => { S.setLastPractice({ ...practiceCfg(), ...patch }); renderLearnTab(); };
+  app.querySelector('#cat').onchange = (e) => update({ lcat: e.target.value, litem: null });
+  const itemEl = app.querySelector('#item');
+  if (itemEl) itemEl.onchange = (e) => update({ litem: e.target.value });
+  if (!it) return;
+  app.querySelector('#go-learn').onclick = () => {
+    if (it === 'sbSearch') openSearch(cfg);
+    else if (it === 'sbLearn') openLearn(cfg);
+    else if (it === 'algs') { learn = { mode: 'cmll', list: learnCases(cfg), detail: null }; render(); }
+    else if (it === 'eolrb') { learn = { mode: 'eolrb', cfg, list: eolrbSamples(cfg), detail: null }; render(); }
+  };
+  bindOpts(cfg, update, renderLearnTab);
 }
 
 // ---------------- クイズ ----------------
@@ -995,7 +1007,6 @@ function settle(ok, rect, wrongMsg) {
   quiz.xp += gained;
   if (quiz.mode === 'review' && ok) S.removeMistake(quiz.mistakesIds[quiz.idx]);
   const r = rect;
-  if (ok) FX.floatText(`+${gained} XP`, r.left + r.width / 2, r.top - 8);
   updateCombo(ok);
   // テスト中はタイムに影響しないよう、演出は完走後にまとめて出す
   if (quiz.mode === 'test') quiz.pending = [...(quiz.pending || []), ...events];
@@ -1016,7 +1027,6 @@ function settle(ok, rect, wrongMsg) {
   // 手順入力ではボタンを隠すので、アニメーションが見えるよう少しだけ小さくする
   if (anim) app.querySelector('#scene').classList.add('anim-view');
   fb.innerHTML = `<div class="row between"><div><div class="res ${ok ? 'ok' : 'ng'}">${ok ? (quiz.combo >= 3 ? `正解!🔥×${quiz.combo}` : '正解!') : wrongMsg}${ok && p.inputPad && quiz.okVia ? `<span class="via">${quiz.okVia}</span>` : ''}</div>
-    ${rating ? `<div class="rdelta ${rating.delta >= 0 ? 'up' : 'down'}">レート ${rating.before} → <b>${rating.after}</b>(${signed(rating.delta)})<span class="sub"> 難易度 ${S.diffRating(rating.q)}</span></div>` : ''}
     ${p.inputPad && quiz.seq.length ? seqSummary(p) : ''}
     ${anim ? '' : `<div class="sub mono">${esc(p.explain)}</div>`}</div>
     ${autoNext || p.eoAnswers ? '' : '<button class="btn primary" id="next" style="width:auto;padding:12px 22px;margin:0">次へ<kbd class="kbd">Enter</kbd></button>'}</div>
@@ -1398,9 +1408,9 @@ function answerEo() {
 }
 
 // 42 ケースから練習するケースを個別に選ぶ(セットごとにまとめて切り替えも可)
-function openCasePicker() {
+function openCasePicker(kS = 'sets', kE = 'excluded', after = renderHome) {
   const cfg = practiceCfg();
-  const sel = new Set(selectedCases(cfg).map((c) => c.name));
+  const sel = new Set(CMLL_CASES.filter((c) => cfg[kS].includes(c.set) && !(cfg[kE] || []).includes(c.name)).map((c) => c.name));
   const body = () => CMLL_SETS.map((set) => {
     const cs = CMLL_CASES.filter((c) => c.set === set);
     const n = cs.filter((c) => sel.has(c.name)).length;
@@ -1408,7 +1418,7 @@ function openCasePicker() {
       <button class="chip" data-all="${set}">${n === cs.length ? '全部外す' : '全部選ぶ'}</button></div>
       <div class="pick-grid">${cs.map((c) => `<button class="pick ${sel.has(c.name) ? 'on' : ''}" data-c="${esc(c.name)}">${caseDiagram(c)}</button>`).join('')}</div></div>`;
   }).join('');
-  openSheet(`<h3>練習するケースを選ぶ</h3><div class="sub">タップで選択/解除。選んだケースだけが出題されます。</div>
+  openSheet(`<h3>ケースを選ぶ</h3><div class="sub">タップで選択/解除。</div>
     <div id="pickbody" class="pick-body">${body()}</div>
     <div class="row" style="gap:10px;margin-top:10px"><button class="btn" id="pcancel" style="flex:1;margin:0">やめる</button><button class="btn primary" id="pok" style="flex:2;margin:0">決定(<span id="pn">${sel.size}</span>ケース)</button></div>`,
   (el, close) => {
@@ -1432,9 +1442,9 @@ function openCasePicker() {
       if (!sel.size) { toast('1つ以上選んでください'); return; }
       const sets = CMLL_SETS.filter((x) => CMLL_CASES.some((c) => c.set === x && sel.has(c.name)));
       const excluded = CMLL_CASES.filter((c) => sets.includes(c.set) && !sel.has(c.name)).map((c) => c.name);
-      S.setLastPractice({ ...practiceCfg(), sets, excluded });
+      S.setLastPractice({ ...practiceCfg(), [kS]: sets, [kE]: excluded });
       close();
-      renderHome();
+      after();
     };
   });
 }
@@ -1615,7 +1625,7 @@ function endQuiz() {
   stopAnim();
   const q = quiz;
   quiz = null;
-  if (q && q.mode === 'practice' && q.idx > 0) toast(`おつかれさま!${q.idx}問 ・ 正答率${pct(q.correct, q.idx)}% ・ +${q.xp} XP${q.rateNow != null ? ` ・ レート ${q.rateNow}(${signed(q.rateDelta)})` : ''}`);
+  if (q && q.mode === 'practice' && q.idx > 0) toast(`おつかれさま!${q.idx}問 ・ 正答率${pct(q.correct, q.idx)}%`);
   render();
 }
 
@@ -1790,6 +1800,191 @@ function renderLearnDetail() {
   };
 }
 
+// ---------------- 学習: CMLL 手順表 ----------------
+// 選んだケースの手順を一覧にし、タップしたケースの手順をアニメーションで見せる
+const cmllStart = (alg) => applyAlg(solved(), invertAlg(parseAlg(alg)));
+function renderCmllLearn() {
+  stopLearnPlayers();
+  const slot = S.get().settings.algSlot;
+  const { list } = learn;
+  if (learn.detail != null) { renderCmllDetail(); return; }
+  app.innerHTML = `
+    <div class="quiz-top">
+      <button class="x" id="lclose">✕</button>
+      <div style="text-align:center;flex:1;min-width:0"><div style="font-weight:800">CMLL 手順表 ・ ${SLOT_NAMES[slot]}</div><div class="sub">${list.length}ケース ・ タップでアニメーション</div></div>
+      <div style="width:40px"></div>
+    </div>
+    <div class="card" style="padding:4px 12px">${list.map((c, i) => `<button class="algrow" data-i="${i}">${caseDiagram(c)}
+      <div style="flex:1;min-width:0"><div class="sub"><b style="color:var(--text)">${c.set}</b>${S.customAlg(c.name, slot) ? ' ・ <span style="color:var(--accent)">自分の手順</span>' : ''}</div>
+      <div class="mono algtext">${esc(algFor(c, slot))}</div></div><span class="sub">▶</span></button>`).join('')}</div>`;
+  app.querySelector('#lclose').onclick = () => { closeLearnState(); render(); };
+  app.querySelectorAll('.algrow').forEach((b) => { b.onclick = () => { learn.detail = Number(b.dataset.i); render(); }; });
+}
+
+function renderCmllDetail() {
+  const slot = S.get().settings.algSlot;
+  const { list } = learn;
+  const idx = learn.detail;
+  const c = list[idx];
+  const alg = parseAlg(algFor(c, slot)).join(' ');
+  app.innerHTML = `
+    <div class="quiz-top">
+      <button class="x" id="lback" aria-label="一覧へ">‹</button>
+      <div style="text-align:center;flex:1"><div style="font-weight:800">${c.set} ・ ${idx + 1} / ${list.length}</div><div class="sub">${SLOT_NAMES[slot]}の手順</div></div>
+      <div style="width:40px"></div>
+    </div>
+    <div class="wide2"><div class="wmain">
+    <div id="lscene" class="scene anim-view"></div>
+    <div class="pager"><button id="lprev" ${idx ? '' : 'disabled'}>‹ 前のケース</button><button id="lnext" ${idx < list.length - 1 ? '' : 'disabled'}>次のケース ›</button></div>
+    </div><div class="wside">
+    <div class="card"><div class="row" style="gap:10px">${caseDiagram(c)}<div style="min-width:0"><b>${c.set}</b><div class="mono algtext">${esc(algFor(c, slot))}</div></div></div></div>
+    <div class="animhint">キューブをタップで停止/再生(どちらも最初の局面から)、右の余白で1手進む、左の余白で1手戻る</div>
+    </div></div>`;
+  const sceneEl = app.querySelector('#lscene');
+  const view = newLearnView(sceneEl, 0.48);
+  view.showBack(S.get().settings.showBack !== false);
+  const label = document.createElement('div');
+  label.className = 'anim-label';
+  sceneEl.appendChild(label);
+  const pl = new Player(view, { label }).load(cmllStart(alg), null, alg);
+  learnPlayers.push(pl);
+  view.onTap = (side) => pl.tap(side);
+  pl.start();
+  const go = (d) => { learn.detail = idx + d; render(); };
+  app.querySelector('#lback').onclick = () => { learn.detail = null; render(); };
+  app.querySelector('#lprev').onclick = () => go(-1);
+  app.querySelector('#lnext').onclick = () => go(1);
+}
+
+// ---------------- 学習: LSE EOLRb ----------------
+// 条件に合う形をランダムに 12 個並べ、QSTM 最短の手順で揃うアニメーションを流す。タップで詳細
+const eolrbSamples = (cfg) => Array.from({ length: LEARN_PER }, () => generate('eolrb', lseEoCond(cfg))).filter(Boolean);
+function renderEolrbLearn() {
+  stopLearnPlayers();
+  if (learn.detail != null) { renderEolrbDetail(); return; }
+  const { cfg, list } = learn;
+  app.innerHTML = `
+    <div class="quiz-top">
+      <button class="x" id="lclose">✕</button>
+      <div style="text-align:center;flex:1;min-width:0"><div style="font-weight:800">LSE EOLRb</div><div class="sub">${esc(lseEoLabel(cfg))} ・ ランダムに${list.length}個</div></div>
+      <div style="width:40px"></div>
+    </div>
+    <div class="dbar"><button class="chip dchip" id="lplay">${learn.paused ? '▶ 全て再生' : '⏸ 全て停止'}</button><button class="chip dchip" id="lshuffle">🔀 別の形を見る</button></div>
+    ${list.length ? '' : '<div class="card sub">条件に合う形がありません。</div>'}
+    <div class="lgrid">${list.map((p, i) => `<div class="lcell" data-i="${i}"><div class="lscene"></div><div class="lcap"></div></div>`).join('')}</div>
+    <div class="sub" style="text-align:center;margin-top:6px">キューブをタップすると詳しく見られます。</div>`;
+  app.querySelector('#lclose').onclick = () => { closeLearnState(); render(); };
+  app.querySelector('#lshuffle').onclick = () => { learn.list = eolrbSamples(cfg); render(); window.scrollTo(0, 0); };
+  const cells = [...app.querySelectorAll('.lcell')];
+  const entries = new Map();
+  list.forEach((p, i) => {
+    const view = newLearnView(cells[i].querySelector('.lscene'), 0.5);
+    const pl = new Player(view, { sound: false, label: cells[i].querySelector('.lcap') }).load(p.colors, p.highlight, p.lseSols[0]);
+    pl.paused = true;
+    learnPlayers.push(pl);
+    entries.set(cells[i], pl);
+    view.onTap = () => { learn.detail = i; render(); };
+    cells[i].querySelector('.lcap').onclick = view.onTap;
+  });
+  const visible = new Set();
+  learnObserver = new IntersectionObserver((list2) => {
+    for (const en of list2) {
+      const pl = entries.get(en.target);
+      if (!pl) continue;
+      if (en.isIntersecting) {
+        visible.add(pl);
+        if (!learn.paused) setTimeout(() => { if (learn && !learn.paused && visible.has(pl)) pl.resume(); }, Math.random() * 700);
+      } else { visible.delete(pl); pl.pause(); }
+    }
+  }, { threshold: 0.2 });
+  app.querySelector('#lplay').onclick = (e) => {
+    learn.paused = !learn.paused;
+    e.target.textContent = learn.paused ? '▶ 全て再生' : '⏸ 全て停止';
+    if (learn.paused) learnPlayers.forEach((pl) => pl.rewind());
+    else visible.forEach((pl) => pl.resume());
+  };
+  cells.forEach((c) => learnObserver.observe(c));
+}
+
+function renderEolrbDetail() {
+  const { list } = learn;
+  const idx = learn.detail;
+  const p = list[idx];
+  app.innerHTML = `
+    <div class="quiz-top">
+      <button class="x" id="lback" aria-label="一覧へ">‹</button>
+      <div style="text-align:center;flex:1"><div style="font-weight:800">EOLRb ・ ${idx + 1} / ${list.length}</div><div class="sub">最短 QSTM ${p.optQ}手</div></div>
+      <div style="width:40px"></div>
+    </div>
+    <div class="wide2"><div class="wmain">
+    <div id="lscene" class="scene anim-view"></div>
+    <div class="pager"><button id="lprev" ${idx ? '' : 'disabled'}>‹ 前の形</button><button id="lnext" ${idx < list.length - 1 ? '' : 'disabled'}>次の形 ›</button></div>
+    </div><div class="wside">
+    <div class="feedback">${lseEoTable(p)}<div class="animhint">キューブをタップで停止/再生(どちらも最初の局面から)、右の余白で1手進む、左の余白で1手戻る。表の手順をタップするとその手順を再生します</div></div>
+    </div></div>`;
+  const sceneEl = app.querySelector('#lscene');
+  const view = newLearnView(sceneEl, 0.48);
+  view.showBack(S.get().settings.showBack !== false);
+  const label = document.createElement('div');
+  label.className = 'anim-label';
+  sceneEl.appendChild(label);
+  const play = (alg) => {
+    stopLearnPlayers();
+    app.querySelectorAll('.soltab tr[data-alg]').forEach((tr) => tr.classList.toggle('playing', tr.dataset.alg === alg));
+    const pl = new Player(view, { label }).load(p.colors, p.highlight, alg);
+    learnPlayers.push(pl);
+    view.onTap = (side) => pl.tap(side);
+    pl.start();
+  };
+  app.querySelectorAll('.soltab tr[data-alg]').forEach((tr) => { tr.onclick = () => play(tr.dataset.alg); });
+  play(p.lseSols[0]);
+  const go = (d) => { learn.detail = idx + d; render(); };
+  app.querySelector('#lback').onclick = () => { learn.detail = null; render(); };
+  app.querySelector('#lprev').onclick = () => go(-1);
+  app.querySelector('#lnext').onclick = () => go(1);
+}
+
+// ---------------- 記録(日ごとの練習の履歴) ----------------
+// 記録のキーを「分類 項目」にまとめる(AUF・片手/両手などの細かい違いは分けない)
+const HIST_CAT = [[/^cmllEo/, 'CMLL EO'], [/^cmllAfter/, 'CMLL AUF'], [/^cmllEdge/, 'CMLL UL/UR'], [/^cmllSolve/, 'CMLL 揃える'], [/^cmll/, 'CMLL 手順'],
+  [/^sbSolve$/, 'SB 手順入力'], [/^sbSq$/, 'SB 手数当て'], [/^lseEo$/, 'LSE EO'], [/^eolrb$/, 'LSE EOLRb'], [/^eolr$/, 'LSE EOLR']];
+const histCatOf = (drill) => (HIST_CAT.find(([re]) => re.test(drill)) || [null, drill])[1];
+function dayItems(d) {
+  const out = new Map();
+  if (!d) return out;
+  for (const [dr, p] of Object.entries(d.practice)) {
+    const n = p.n + p.testN;
+    if (n) out.set(histCatOf(dr), (out.get(histCatOf(dr)) || 0) + n);
+  }
+  return out;
+}
+const dayCount = (d) => [...dayItems(d).values()].reduce((a, x) => a + x, 0);
+
+function renderHistory() {
+  const data = S.get();
+  const todayK = S.dayKey();
+  const now = new Date();
+  const weeks = 17;
+  const start = S.addDays(todayK, -(weeks - 1) * 7 - now.getDay());
+  let cells = '';
+  for (let i = 0; i < weeks * 7; i++) {
+    const k = S.addDays(start, i);
+    if (k > todayK) { cells += '<i style="visibility:hidden"></i>'; continue; }
+    const n = dayCount(data.days[k]);
+    const lvl = n === 0 ? '' : n < 10 ? 'l1' : n < 20 ? 'l2' : n < 40 ? 'l3' : 'l4';
+    cells += `<i data-d="${k}" class="${lvl} ${k === selectedDay ? 'sel' : ''}"></i>`;
+  }
+  const items = dayItems(data.days[selectedDay]);
+  const total = [...items.values()].reduce((a, x) => a + x, 0);
+  app.innerHTML = `<h1>記録</h1>
+    <div class="card"><div class="row between sub" style="margin-bottom:8px"><span>直近${weeks}週間</span><span>色が濃いほど多く練習した日</span></div><div class="heat" id="heat">${cells}</div></div>
+    <h2>${selectedDay.replace(/-/g, '/')}${selectedDay === todayK ? '(今日)' : ''}</h2>
+    <div class="card">${total ? `<table><tr><th>練習した項目</th><th class="r">問題数</th></tr>
+      ${[...items.entries()].map(([k, n]) => `<tr><td>${esc(k)}</td><td class="r">${n}問</td></tr>`).join('')}
+      <tr class="total"><td><b>合計</b></td><td class="r"><b>${total}問</b></td></tr></table>` : '<div class="empty">この日の練習はありません</div>'}</div>`;
+  app.querySelector('#heat').onclick = (e) => { const c = e.target.closest('[data-d]'); if (c) { selectedDay = c.dataset.d; renderHistory(); } };
+}
+
 // ---------------- SB 検索 ----------------
 // square の 3 ピースそれぞれの R 面ステッカーの位置を 3D キューブのタップで指定し、そのケースの最短手順を出す。
 // 3 つとも指定したらケースが 1 つに決まる。指定していないピースがあれば、条件に合うケースを一覧(SB 学習の一覧)で見られる
@@ -1924,187 +2119,6 @@ function refreshSearch() {
 }
 
 // ---------------- 記録 ----------------
-function renderHistory() {
-  const tabs = { calendar: '日別', rate: 'レート', tests: 'タイム', cases: 'ケース別', review: '復習', badges: 'バッジ' };
-  app.innerHTML = `<h1>記録</h1><div class="seg">${Object.entries(tabs).map(([k, v]) => `<button data-h="${k}" class="${historyTab === k ? 'on' : ''}">${v}</button>`).join('')}</div><div id="hbody"></div>`;
-  app.querySelector('.seg').onclick = (e) => { const b = e.target.closest('[data-h]'); if (b) { historyTab = b.dataset.h; renderHistory(); } };
-  const body = app.querySelector('#hbody');
-  ({ calendar: histCalendar, rate: histRate, tests: histTests, cases: histCases, review: histReview, badges: histBadges })[historyTab](body);
-}
-
-function dayTotal(d) {
-  if (!d) return { n: 0, c: 0 };
-  return Object.values(d.practice).reduce((a, x) => ({ n: a.n + x.n + x.testN, c: a.c + x.correct + x.testCorrect }), { n: 0, c: 0 });
-}
-
-function histCalendar(body) {
-  const data = S.get();
-  const todayK = S.dayKey();
-  const now = new Date();
-  const weeks = 17;
-  const start = S.addDays(todayK, -(weeks - 1) * 7 - now.getDay());
-  let cells = '';
-  for (let i = 0; i < weeks * 7; i++) {
-    const k = S.addDays(start, i);
-    if (k > todayK) { cells += '<i style="visibility:hidden"></i>'; continue; }
-    const d = data.days[k];
-    const { n } = dayTotal(d);
-    const lvl = n === 0 ? '' : n < 10 ? 'l1' : n < 20 ? 'l2' : n < 40 ? 'l3' : 'l4';
-    cells += `<i data-d="${k}" class="${lvl} ${d && d.goalDone ? 'goal' : ''} ${k === selectedDay ? 'sel' : ''}"></i>`;
-  }
-  // 直近 7 日の集計
-  let wn = 0, wc = 0, wdays = 0;
-  for (let i = 0; i < 7; i++) { const t = dayTotal(data.days[S.addDays(todayK, -i)]); wn += t.n; wc += t.c; if (t.n) wdays++; }
-  const sel = data.days[selectedDay];
-  const st = dayTotal(sel);
-  let detail = '<div class="empty">この日の記録はありません</div>';
-  if (sel && (st.n || sel.tests.length)) {
-    detail = `<div class="row" style="justify-content:space-around;margin-bottom:8px">
-      <div><div class="sub">解いた問題</div><div class="big">${st.n}</div></div>
-      <div><div class="sub">正答率</div><div class="big" style="color:${accColor(pct(st.c, st.n))}">${pct(st.c, st.n)}%</div></div>
-      <div><div class="sub">獲得XP</div><div class="big">${sel.xp || 0}</div></div></div>
-      <table><tr><th>項目</th><th class="r">練習</th><th class="r">正答率</th><th class="r">テスト</th><th class="r">正答率</th></tr>
-      ${Object.entries(sel.practice).map(([dr, p]) => `<tr><td>${drillName(dr)}</td><td class="r">${p.n}問</td><td class="r">${p.n ? pct(p.correct, p.n) + '%' : '-'}</td><td class="r">${p.testN}問</td><td class="r">${p.testN ? pct(p.testCorrect, p.testN) + '%' : '-'}</td></tr>`).join('')}
-      </table>
-      ${sel.tests.length ? `<h2>この日のテスト</h2><table>${sel.tests.map((t) => `<tr><td>${drillName(t.drill)} ${t.n}問 <span class="sub">${esc(cfgLabel(t.cfg))}</span></td><td class="r mono">${fmtTime(t.timeMs)}</td><td class="r">${pct(t.correct, t.n)}%</td></tr>`).join('')}</table>` : ''}`;
-  }
-  body.innerHTML = `
-    <div class="card"><div class="row between sub" style="margin-bottom:8px"><span>直近${weeks}週間</span><span>枠つき=ノルマ達成</span></div><div class="heat" id="heat">${cells}</div></div>
-    <div class="card"><div class="sub">直近7日間</div><div class="row" style="justify-content:space-around;margin-top:6px">
-      <div><div class="sub">練習した日</div><div class="big">${wdays}<span style="font-size:14px">/7</span></div></div>
-      <div><div class="sub">問題数</div><div class="big">${wn}</div></div>
-      <div><div class="sub">正答率</div><div class="big">${pct(wc, wn)}%</div></div></div></div>
-    <h2>${selectedDay.replace(/-/g, '/')}${selectedDay === todayK ? '(今日)' : ''}</h2>
-    <div class="card">${detail}</div>`;
-  body.querySelector('#heat').onclick = (e) => { const c = e.target.closest('[data-d]'); if (c) { selectedDay = c.dataset.d; renderHistory(); } };
-}
-
-// モードごとのレートの推移
-function histRate(body) {
-  const list = S.RATED.map((d) => ({ d, x: S.ratingOf(d) })).filter((o) => o.x.n > 0);
-  body.innerHTML = `<div class="sub" style="margin-bottom:8px">問題の難易度は最短手数(QSTM)で決まります(2手=600、1手ごとに+100)。自分のレートより難しい問題に正解すると大きく上がり、簡単な問題を間違えると大きく下がります。復習と、SB学習の「このケースを練習」では動きません。</div>
-    <div class="card"><table><tr><th>段位</th><th class="r">レート</th></tr>${S.RANKS.map((k, i) => `<tr><td><span class="rank r${i}">${k.icon} ${k.name}</span></td><td class="r mono">${k.min ? `${k.min}〜` : '〜799'}</td></tr>`).join('')}</table></div>
-    ${list.length ? list.map(({ d, x }) => `<div class="card">
-      <div class="row between"><div><b>${RATE_NAME[d]}</b><div class="sub">${x.n}問 ・ 最高 ${x.best} ・ 今日 ${signed(S.ratingToday(d))}</div></div>
-      <div style="text-align:right"><div class="big">${x.r}</div>${rankBadge(x.r)}</div></div>
-      ${rateChart(x.hist)}</div>`).join('') : '<div class="empty">まだレートの記録がありません。<br>SB・LSE EO・EOLR・EOLRb の問題に答えるとレートが付きます。</div>'}`;
-}
-
-function rateChart(hist) {
-  const pts = hist.slice(-100);
-  if (pts.length < 2) return '<div class="sub" style="padding:6px 0">2問以上解くとグラフが表示されます</div>';
-  const W = 320, H = 120, L = 36, R = 8, T = 10, B = 16;
-  const v = pts.map((t) => t[1]);
-  const max = Math.max(...v), min = Math.min(...v);
-  const span = max - min || 1;
-  const x = (i) => L + (i * (W - L - R)) / (pts.length - 1);
-  const y = (r) => H - B - ((r - min) / span) * (H - T - B);
-  const path = v.map((r, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(r).toFixed(1)}`).join(' ');
-  const day = (t) => { const d = new Date(t[0]); return `${d.getMonth() + 1}/${d.getDate()}`; };
-  // 段位の境目の線
-  const lines = S.RANKS.filter((k) => k.min > min && k.min < max).map((k) => `<line x1="${L}" x2="${W - R}" y1="${y(k.min).toFixed(1)}" y2="${y(k.min).toFixed(1)}" stroke="#9aa3b5" stroke-opacity=".35" stroke-dasharray="3 3"/><text x="${W - R}" y="${(y(k.min) - 3).toFixed(1)}" fill="#9aa3b5" font-size="9" text-anchor="end">${k.name}</text>`).join('');
-  return `<svg class="chart small" viewBox="0 0 ${W} ${H}">
-    ${lines}
-    <text x="${L - 4}" y="${y(max) + 4}" fill="#9aa3b5" font-size="10" text-anchor="end">${max}</text>
-    <text x="${L - 4}" y="${y(min) + 4}" fill="#9aa3b5" font-size="10" text-anchor="end">${min}</text>
-    <text x="${L}" y="${H - 2}" fill="#9aa3b5" font-size="10">${day(pts[0])}</text>
-    <text x="${W - R}" y="${H - 2}" fill="#9aa3b5" font-size="10" text-anchor="end">${day(pts[pts.length - 1])}</text>
-    <path d="${path}" fill="none" stroke="#4c8dff" stroke-width="2" stroke-linejoin="round"/>
-    ${pts.length <= 40 ? pts.map((t, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(v[i]).toFixed(1)}" r="3" fill="${t[2] ? '#2ecc71' : '#ff5a5a'}"/>`).join('') : ''}
-  </svg>`;
-}
-
-let timeSrc = 'test';
-// ケースごとの解答タイムの推移(1ケース1グラフ)
-function histTests(body) {
-  caseSlot ||= S.get().settings.algSlot;
-  const drill = caseSlot === 'oh' ? `${caseMode}Oh` : caseMode;
-  const times = (S.get().caseTimes || {})[drill] || {};
-  const rows = CMLL_CASES.map((c) => {
-    const all = (times[c.name] || []).filter((t) => timeSrc === 'all' || t[3]);
-    const okT = all.filter((t) => t[2]).map((t) => t[1]);
-    const recent = okT.slice(-5);
-    return { c, all, avg: recent.length ? recent.reduce((a, v) => a + v, 0) / recent.length : null, best: okT.length ? Math.min(...okT) : null };
-  });
-  const seen = rows.filter((r) => r.all.length).sort((a, b) => (b.avg ?? Infinity) - (a.avg ?? Infinity));
-  const unseen = rows.length - seen.length;
-  const sec = (ms) => (ms == null ? '-' : `${(ms / 1000).toFixed(2)}秒`);
-  body.innerHTML = `
-    <div class="chips" id="cslot" style="margin-bottom:8px">${Object.entries(SLOT_NAMES).map(([k, v]) => `<button class="chip ${caseSlot === k ? 'on' : ''}" data-s="${k}">${v}</button>`).join('')}</div>
-    <div class="chips" id="cmode" style="margin-bottom:8px">${CASE_MODES.map(([k, v]) => `<button class="chip ${caseMode === k ? 'on' : ''}" data-m="${k}">${v}</button>`).join('')}</div>
-    <div class="chips" id="tsrc" style="margin-bottom:12px">${[['test', 'テストのみ'], ['all', '練習も含む']].map(([k, v]) => `<button class="chip ${timeSrc === k ? 'on' : ''}" data-t="${k}">${v}</button>`).join('')}</div>
-    <div class="sub" style="margin-bottom:8px">1問ごとの解答タイム(問題が出てから答えるまで)。緑=正解、赤=不正解。平均は直近5回の正解から。遅いケースが上。</div>
-    ${seen.length ? seen.map(({ c, all, avg, best }) => `<div class="card tcase">
-      <div class="row between"><div class="row" style="gap:10px">${caseDiagram(c)}<div><b>${c.set}</b> <span class="sub">${all.length}回</span><div class="mono" style="font-size:11px">${esc(algFor(c, caseSlot))}</div></div></div>
-      <div style="text-align:right"><div class="sub">平均</div><div class="mono"><b>${sec(avg)}</b></div><div class="sub">ベスト ${sec(best)}</div></div></div>
-      ${caseChart(all)}</div>`).join('') : '<div class="empty">まだ記録がありません。<br>問題に答えるとケースごとのタイムが記録されます。</div>'}
-    ${seen.length && unseen ? `<div class="sub" style="text-align:center">記録のないケース ${unseen}個</div>` : ''}`;
-  body.querySelector('#cslot').onclick = (e) => { const b = e.target.closest('[data-s]'); if (b) { caseSlot = b.dataset.s; renderHistory(); } };
-  body.querySelector('#cmode').onclick = (e) => { const b = e.target.closest('[data-m]'); if (b) { caseMode = b.dataset.m; renderHistory(); } };
-  body.querySelector('#tsrc').onclick = (e) => { const b = e.target.closest('[data-t]'); if (b) { timeSrc = b.dataset.t; renderHistory(); } };
-}
-
-function caseChart(all) {
-  const pts = all.slice(-30);
-  if (pts.length < 2) return '<div class="sub" style="padding:6px 0">2回以上解くとグラフが表示されます</div>';
-  const W = 320, H = 110, L = 34, R = 8, T = 10, B = 16;
-  const v = pts.map((t) => t[1] / 1000);
-  const max = Math.max(...v), min = Math.min(...v);
-  const span = max - min || 1;
-  const x = (i) => L + (i * (W - L - R)) / (pts.length - 1);
-  const y = (s) => H - B - ((s - min) / span) * (H - T - B);
-  const path = v.map((s, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(s).toFixed(1)}`).join(' ');
-  const day = (t) => { const d = new Date(t[0]); return `${d.getMonth() + 1}/${d.getDate()}`; };
-  return `<svg class="chart small" viewBox="0 0 ${W} ${H}">
-    <text x="${L - 4}" y="${y(max) + 4}" fill="#9aa3b5" font-size="10" text-anchor="end">${max.toFixed(1)}s</text>
-    <text x="${L - 4}" y="${y(min) + 4}" fill="#9aa3b5" font-size="10" text-anchor="end">${min.toFixed(1)}s</text>
-    <text x="${L}" y="${H - 2}" fill="#9aa3b5" font-size="10">${day(pts[0])}</text>
-    <text x="${W - R}" y="${H - 2}" fill="#9aa3b5" font-size="10" text-anchor="end">${day(pts[pts.length - 1])}</text>
-    <path d="${path}" fill="none" stroke="#4c8dff" stroke-width="2" stroke-linejoin="round"/>
-    ${pts.map((t, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(v[i]).toFixed(1)}" r="3.5" fill="${t[2] ? '#2ecc71' : '#ff5a5a'}"/>`).join('')}
-  </svg>`;
-}
-
-const CASE_MODES = [['cmll', '手順・AUFなし'], ['cmllAuf', '手順・AUFランダム'], ['cmllEo', 'EO・AUFなし'], ['cmllEoAuf', 'EO・AUFランダム'], ['cmllAfter', '最後のAUF・AUFなし'], ['cmllAfterAuf', '最後のAUF・AUFランダム'], ['cmllEdge', 'UL/UR・AUFなし'], ['cmllEdgeAuf', 'UL/UR・AUFランダム'], ['cmllSolve', '揃える・AUFなし'], ['cmllSolveAuf', '揃える・AUFランダム']];
-let caseMode = 'cmll';
-let caseSlot = null;
-function histCases(body) {
-  caseSlot ||= S.get().settings.algSlot;
-  const stats = S.get().caseStats[caseSlot === 'oh' ? `${caseMode}Oh` : caseMode] || {};
-  const rows = CMLL_CASES.map((c) => ({ c, s: stats[c.name] || { n: 0, correct: 0 } }));
-  const seen = rows.filter((r) => r.s.n).sort((a, b) => a.s.correct / a.s.n - b.s.correct / b.s.n || b.s.n - a.s.n);
-  const unseen = rows.filter((r) => !r.s.n);
-  const mastered = rows.filter((r) => r.s.correct > 0).length;
-  body.innerHTML = `
-    <div class="chips" id="cslot" style="margin-bottom:8px">${Object.entries(SLOT_NAMES).map(([k, v]) => `<button class="chip ${caseSlot === k ? 'on' : ''}" data-s="${k}">${v}</button>`).join('')}</div>
-    <div class="chips" id="cmode" style="margin-bottom:12px">${CASE_MODES.map(([k, v]) => `<button class="chip ${caseMode === k ? 'on' : ''}" data-m="${k}">${v}</button>`).join('')}</div>
-    <div class="card row between"><div><div class="sub">正解したことのあるケース</div><div class="big">${mastered}<span style="font-size:14px"> / 42</span></div></div>
-      <div class="bar" style="width:120px"><i style="width:${pct(mastered, 42)}%"></i></div></div>
-    <div class="card"><div class="sub" style="margin-bottom:6px">正答率の低い順(苦手ケースが上)</div>
-    <table><tr><th>セット</th><th>手順</th><th class="r">回数</th><th class="r">正答率</th></tr>
-    ${seen.map(({ c, s }) => { const p = pct(s.correct, s.n); return `<tr><td>${c.set}</td><td class="mono" style="font-size:11px">${esc(algFor(c, caseSlot))}</td><td class="r">${s.n}</td><td class="r"><span class="acc-bar"><i style="width:${p}%;background:${accColor(p)}"></i></span> ${p}%</td></tr>`; }).join('')}
-    ${unseen.map(({ c }) => `<tr style="opacity:.45"><td>${c.set}</td><td class="mono" style="font-size:11px">${esc(algFor(c, caseSlot))}</td><td class="r">0</td><td class="r">未出題</td></tr>`).join('')}
-    </table></div>`;
-  body.querySelector('#cslot').onclick = (e) => { const b = e.target.closest('[data-s]'); if (b) { caseSlot = b.dataset.s; renderHistory(); } };
-  body.querySelector('#cmode').onclick = (e) => { const b = e.target.closest('[data-m]'); if (b) { caseMode = b.dataset.m; renderHistory(); } };
-}
-
-function histReview(body) {
-  const ms = liveMistakes();
-  if (!ms.length) { body.innerHTML = '<div class="empty">間違えた問題はありません 🎉</div>'; return; }
-  body.innerHTML = `
-    <button class="btn primary" id="rev">まとめて復習(最大20問)<small>正解すると一覧から消えます</small></button>
-    <div class="card">${ms.slice(0, 100).map((m) => `<div class="mistake"><div><b>${drillName(m.drill)}</b> <span class="mono" style="font-size:12px">${esc(m.problem.explain)}</span></div>
-      <span class="sub">${new Date(m.at).toLocaleDateString('ja-JP', { month: 'numeric', day: 'numeric' })}</span></div>`).join('')}</div>`;
-  body.querySelector('#rev').onclick = () => startQuiz('review');
-}
-
-function histBadges(body) {
-  const got = S.get().badges;
-  body.innerHTML = `<div class="badges">${S.BADGES.map((b) => `<div class="badge ${got[b.id] ? '' : 'locked'}">${got[b.id] ? '🏅' : '🔒'} <b>${b.name}</b>${b.desc}</div>`).join('')}</div>`;
-}
-
-// ---------------- 手順表 ----------------
 let algView = 'two';
 let algSetFilter = 'all';
 
@@ -2141,12 +2155,10 @@ const algPageSeg = () => `<div class="seg" id="apage">${[['list', '手順表'], 
 const bindAlgPage = () => { app.querySelector('#apage').onclick = (e) => { const b = e.target.closest('[data-p]'); if (b && b.dataset.p !== algPage) { algPage = b.dataset.p; renderAlgs(); } }; };
 
 function renderAlgs() {
-  if (algPage === 'eo') { renderEoTable(); return; }
   const slot = S.get().settings.algSlot;
   const cases = CMLL_CASES.filter((c) => algSetFilter === 'all' || c.set === algSetFilter);
   const customN = CMLL_CASES.filter((c) => S.customAlg(c.name, algView)).length;
-  app.innerHTML = `<h1>CMLL 手順表</h1>
-    ${algPageSeg()}
+  app.innerHTML = `<div class="row" style="gap:8px;margin-bottom:10px"><button class="x" id="algback" aria-label="設定へ">‹</button><h1 style="margin:0">CMLL 手順表</h1></div>
     <div class="card">
       <div class="row between"><span>出題に使う手順</span>
         <div class="chips" id="slot">${Object.entries(SLOT_NAMES).map(([k, v]) => `<button class="chip ${slot === k ? 'on' : ''}" data-slot="${k}">${v}</button>`).join('')}</div></div>
@@ -2168,7 +2180,7 @@ function renderAlgs() {
   app.querySelector('#aview').onclick = (e) => { const b = e.target.closest('[data-v]'); if (b) { algView = b.dataset.v; renderAlgs(); } };
   app.querySelector('#afilter').onchange = (e) => { algSetFilter = e.target.value; renderAlgs(); };
   app.querySelector('#bulk').onclick = openBulkPaste;
-  bindAlgPage();
+  app.querySelector('#algback').onclick = () => { settingsPage = null; render(); };
   app.querySelectorAll('.algrow').forEach((b) => { b.onclick = () => openAlgEditor(CMLL_CASES.find((c) => c.name === b.dataset.case)); });
 }
 
@@ -2359,11 +2371,12 @@ function renderSettings() {
       <div class="sub" style="padding-top:8px">この持ち方だと 左=${COLOR_JA[scheme[4]]} / 右=${COLOR_JA[scheme[1]]} / 下=${COLOR_JA[scheme[3]]}</div>
     </div>
     <div class="card">
-      <label class="set"><span>1日のノルマ(問)</span><input type="number" id="goal" min="5" max="200" step="5" value="${s.dailyGoal}" style="width:80px"></label>
       <label class="set"><span>効果音</span><input type="checkbox" id="sound" ${s.sound ? 'checked' : ''}></label>
       <label class="set"><span>SB の3DでD面の色を表示<small class="sub" style="display:block">オフにすると、色の付いたピースの D 面の色(${COLOR_JA[scheme[3]]})のステッカーを灰色にします</small></span><input type="checkbox" id="showd" ${s.hideD ? '' : 'checked'}></label>
       <label class="set" style="border:0"><span>正解したら自動で次へ(練習)</span><input type="checkbox" id="autonext" ${s.autoNext ? 'checked' : ''}></label>
     </div>
+    <h2>CMLL 手順表</h2>
+    <div class="card"><button class="setlink" id="openalgs"><span>両手・片手の手順を見る・編集する<small class="sub" style="display:block">出題とアニメーションに使う手順です。貼り替えると自動で確かめます</small></span><span class="sub">›</span></button></div>
     <h2>データ</h2>
     <div class="card">
       <div class="sub" style="margin-bottom:10px">記録はこの端末のブラウザ内に保存されます。iPhoneでは長期間開かないと消えることがあるので、ときどきバックアップしてください。<span id="persist"></span></div>
@@ -2372,7 +2385,7 @@ function renderSettings() {
       <input type="file" id="file" accept="application/json,.json" hidden>
       <button class="btn" id="reset" style="color:var(--ng)">すべての記録を消去</button>
     </div>
-    <div class="sub" style="text-align:center">Roux Trainer v0.1</div>`;
+    <div class="sub" style="text-align:center">Roux Trainer v2(すっきり版) ・ <a href="full/" style="color:var(--sub)">全機能版を開く</a></div>`;
   const $ = (id) => app.querySelector(id);
   $('#up').onchange = (e) => {
     const up = e.target.value;
@@ -2381,11 +2394,11 @@ function renderSettings() {
     renderSettings();
   };
   $('#front').onchange = (e) => { S.updateSettings({ front: e.target.value }); renderSettings(); };
-  $('#goal').onchange = (e) => S.updateSettings({ dailyGoal: Math.max(5, Math.min(200, Number(e.target.value) || 20)) });
   $('#sound').onchange = (e) => { S.updateSettings({ sound: e.target.checked }); FX.setSound(e.target.checked); };
   $('#showd').onchange = (e) => setShowD(e.target.checked);
   $('#autonext').onchange = (e) => S.updateSettings({ autoNext: e.target.checked });
   $('#export').onclick = exportData;
+  $('#openalgs').onclick = () => { settingsPage = 'algs'; render(); };
   $('#import').onclick = () => $('#file').click();
   $('#file').onchange = async (e) => {
     const f = e.target.files[0];
@@ -2397,7 +2410,7 @@ function renderSettings() {
     } catch (err) { toast(`復元できませんでした: ${err.message}`); }
   };
   $('#reset').onclick = () => {
-    askConfirm('すべての記録を消去しますか?', '記録・XP・連続日数・自分の手順がすべて消え、元に戻せません。', '消去する', () => { S.resetAll(); toast('消去しました'); render(); });
+    askConfirm('すべての記録を消去しますか?', '練習の記録・自分の手順がすべて消え、元に戻せません。', '消去する', () => { S.resetAll(); toast('消去しました'); render(); });
   };
   if (navigator.storage && navigator.storage.persisted) {
     navigator.storage.persisted().then((p) => { const el = $('#persist'); if (el) el.textContent = p ? '(保存は保護されています)' : ''; });
@@ -2444,12 +2457,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
 matchMedia('(min-width: 900px) and (min-height: 560px)').addEventListener('change', () => { if (!quiz && tab === 'home' && !learn) render(); });
 
 render();
-if (S.openToday()) {
-  const streak = S.streakNow();
-  const t = S.today();
-  showModal(`<div class="huge">🎁</div><h3>ログインボーナス</h3><div class="sub">ログインで +10 XP!<br>今日のノルマ ${S.get().settings.dailyGoal}問 をクリアすると<br>スタンプと ${S.stampReward(streak + 1)} XP がもらえます</div>
-    ${stampCard(streak, t.goalDone)}<div style="height:12px"></div>`, render);
-}
+S.openToday(); // 日付の記録だけ(すっきり版ではログインボーナスを出さない)
 
 // ===== キーボード操作(パソコン向け) =====
 // ボタンを押したのと同じ処理を呼ぶ(押した瞬間に入力するボタンは pointerdown を送る)

@@ -477,3 +477,14 @@ body.quiz-mode .prompt { margin: 2px 0 8px; }
 .eomini.d i:nth-child(4n) { margin-left: 3px; }
 .eomem { padding: 8px 0; border-top: 1px solid var(--line); }
 .eomem:first-of-type { border-top: 0; }
+
+/* ===== すっきり版 ===== */
+.btn.go { padding: 18px; font-size: 19px; margin-bottom: 14px; }
+.btn.go small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.selrow { display: flex; gap: 10px; }
+.selrow select { flex: 1; min-width: 0; font-size: 17px; font-weight: 700; padding: 11px 10px; border-radius: 12px; }
+/* 長い説明は 2 行に縮め、タップで全部見せる */
+.desc { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; cursor: pointer; margin-top: 4px; }
+.desc.open { display: block; }
+.setlink { display: flex; width: 100%; align-items: center; justify-content: space-between; text-align: left; gap: 10px; padding: 6px 0; }
+tr.total td { border-top: 1px solid var(--line); }
