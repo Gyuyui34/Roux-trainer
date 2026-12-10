@@ -2035,7 +2035,7 @@ function renderEolrbDetail() {
 }
 
 // ---------------- 学習: CMLL後のAUF ケース一覧 ----------------
-// 2026-12-10: ケース = CMLL ケース × 最後の AUF(手順表の手順を回した後に必要な AUF)。
+// 2026-12-10: ケース = CMLL ケース(42)。最後の AUF は「なし」で統一(ユーザー指定)= 回した後はコーナーが揃った向き。
 // 各ケースは「回す前」と「回した後」のキューブを並べ、答える色の U 面コーナーステッカーを強調する。
 // 手順の前の AUF を選ぶと、回す前のキューブがその AUF を戻した向きになる(回した後は同じ)
 const FINAL_AUFS = ['', 'U', 'U2', "U'"];
@@ -2045,7 +2045,7 @@ const aufName = (a) => a || 'なし';
 const alLearn = (cfg) => ({
   target: AFTER_TARGETS.includes(cfg.alTarget) ? cfg.alTarget : 'L',
   pre: PRE_AUFS.includes(cfg.alPre) ? cfg.alPre : '',
-  finals: Array.isArray(cfg.alFinals) && cfg.alFinals.length ? FINAL_AUFS.filter((a) => cfg.alFinals.includes(a)) : [...FINAL_AUFS],
+  finals: [''], // 最後の AUF はなしで統一(ユーザー指定 2026-12-10)
   mem: AL_MEM[cfg.alMem] ? cfg.alMem : 'all',
 });
 const afterMemId = (c, auf, slot = S.get().settings.algSlot) => `${slot}|${c.name}|${auf}`;
@@ -2064,15 +2064,14 @@ function afterLearnLabel(cfg) {
   const o = alLearn(cfg);
   const n = learnCases(cfg).length;
   return [SLOT_NAMES[S.get().settings.algSlot], n === CMLL_CASES.length ? '' : `${n}ケース選択`, `${o.target}面色`, o.pre ? `手順の前に${o.pre}` : '',
-    o.finals.length === FINAL_AUFS.length ? '' : `最後のAUF ${o.finals.map(aufName).join('/')}`, o.mem === 'all' ? '' : AL_MEM[o.mem]].filter(Boolean).join(' ・ ');
+    o.mem === 'all' ? '' : AL_MEM[o.mem]].filter(Boolean).join(' ・ ');
 }
 function afterLearnOpts(cfg) {
   const o = alLearn(cfg), mem = S.afterMem(), st = S.get().settings, slot = st.algSlot;
   const nL = learnCases(cfg).length;
-  const nMem = CMLL_CASES.reduce((a, c) => a + FINAL_AUFS.filter((f) => mem[afterMemId(c, f)]).length, 0);
+  const nMem = CMLL_CASES.filter((c) => mem[afterMemId(c, '')]).length;
   const chip = (attr, v, on, label) => `<button class="chip ${on ? 'on' : ''}" data-${attr}="${v}">${label}</button>`;
   const scheme = schemeFor(st.up, st.front);
-  const allF = o.finals.length === FINAL_AUFS.length;
   return `<div class="opt"><span class="sub">手順</span>
       <div class="chips" id="slothome">${Object.entries(SLOT_NAMES).map(([k, v]) => chip('slot', k, slot === k, v)).join('')}</div></div>
     <div class="opt" style="margin-bottom:0"><span class="sub">ケース</span></div>
@@ -2082,27 +2081,16 @@ function afterLearnOpts(cfg) {
       <div class="chips" id="altarget">${AFTER_TARGETS.map((f) => chip('t', f, o.target === f, `${f}面色(${COLOR_JA[scheme[FACES.indexOf(f)]]})`)).join('')}</div></div>
     <div class="opt"><span class="sub">手順の前のAUF</span>
       <div class="chips" id="alpre">${PRE_AUFS.map((a) => chip('pre', a, o.pre === a, aufName(a))).join('')}</div></div>
-    <div class="opt"><span class="sub">最後のAUF(複数可)</span>
-      <div class="chips" id="alfin">${chip('f', '*', allF, '問わない')}${FINAL_AUFS.map((a) => chip('f', a, !allF && o.finals.includes(a), aufName(a))).join('')}</div></div>
     <div class="opt"><span class="sub">表示するケース</span>
       <div class="chips" id="almem">${Object.entries(AL_MEM).map(([k, v]) => chip('mem', k, o.mem === k, v)).join('')}</div></div>
-    <div class="sub">表示するケース: ${afterLearnList(cfg).length}ケース ・ 覚えた ${nMem} / ${CMLL_CASES.length * 4}ケース(${SLOT_NAMES[slot]})</div>
-    <div class="sub desc">CMLLの各ケースを、手順を回した後に必要なAUF(最後のAUF)ごとに4つに分け、「回す前」と「回した後」のキューブを並べます。答える色のU面コーナーステッカーを白枠で強調します。手順の前のAUFを選ぶと、回す前のキューブがその向きになります(そのAUFを回してから手順を回す形)。手順は手順表の${SLOT_NAMES[slot]}の手順です。ケースをタップすると大きく見られ、「覚えた」の印を付けたり、そのケースを練習したりできます。</div>`;
+    <div class="sub">表示するケース: ${afterLearnList(cfg).length}ケース ・ 覚えた ${nMem} / ${CMLL_CASES.length}ケース(${SLOT_NAMES[slot]})</div>
+    <div class="sub desc">CMLLの各ケースについて、「回す前」と「回した後」のキューブを並べます。最後のAUFはなしで統一し、回した後はコーナーが揃った向きになります。答える色のU面コーナーステッカーを白枠で強調します。手順の前のAUFを選ぶと、回す前のキューブがその向きになります(そのAUFを回してから手順を回す形)。手順は手順表の${SLOT_NAMES[slot]}の手順です。ケースをタップすると大きく見られ、「覚えた」の印を付けたり、そのケースを練習したりできます。</div>`;
 }
 function bindAfterLearnOpts(cfg, update) {
   const $ = (q) => app.querySelector(q);
-  const o = alLearn(cfg);
   $('#altarget').onclick = (e) => { const b = e.target.closest('[data-t]'); if (b) update({ alTarget: b.dataset.t }); };
   $('#alpre').onclick = (e) => { const b = e.target.closest('[data-pre]'); if (b) update({ alPre: b.dataset.pre }); };
   $('#almem').onclick = (e) => { const b = e.target.closest('[data-mem]'); if (b) update({ alMem: b.dataset.mem }); };
-  $('#alfin').onclick = (e) => {
-    const b = e.target.closest('[data-f]');
-    if (!b) return;
-    if (b.dataset.f === '*') { update({ alFinals: [...FINAL_AUFS] }); return; }
-    const set = o.finals.length === FINAL_AUFS.length ? new Set() : new Set(o.finals);
-    set.has(b.dataset.f) ? set.delete(b.dataset.f) : set.add(b.dataset.f);
-    update({ alFinals: set.size ? FINAL_AUFS.filter((x) => set.has(x)) : [...FINAL_AUFS] });
-  };
 }
 // 一覧・詳細の 1 ケース分の盤面と説明
 function afterItem(cfg, it) {
@@ -2149,7 +2137,7 @@ function renderAfterLearn() {
     <div class="dbar"><button class="chip dchip ${emphOn ? 'on' : ''}" id="alemph">強調</button></div>
     ${list.length ? '' : '<div class="card sub">条件に合うケースがありません。</div>'}
     ${pager('pgtop')}
-    <div class="lgrid algrid">${items.map((it, i) => { const id = afterMemId(it.c, it.auf); return `<div class="lcell" data-i="${i}"><div class="lno"><span>${esc(it.c.name)} ・ ${esc(xs[i].sub)}</span><button class="lmemb ${mem[id] ? 'on' : ''}" data-id="${esc(id)}">${mem[id] ? '✓ 覚えた' : '覚えた?'}</button></div>${afterPairHtml()}<div class="lcap alcap">${esc(xs[i].text)}</div></div>`; }).join('')}</div>
+    <div class="lgrid algrid">${items.map((it, i) => { const id = afterMemId(it.c, it.auf); return `<div class="lcell" data-i="${i}"><div class="lno"><span>${esc(it.c.name)}</span><button class="lmemb ${mem[id] ? 'on' : ''}" data-id="${esc(id)}">${mem[id] ? '✓ 覚えた' : '覚えた?'}</button></div>${afterPairHtml()}<div class="lcap alcap">${esc(xs[i].text)}</div></div>`; }).join('')}</div>
     ${pager('pgbot')}
     <div class="sub" style="text-align:center;margin-top:6px">ケースをタップすると詳しく見られます。キューブはドラッグで向きを変えられます。</div>`;
   app.querySelector('#lclose').onclick = () => { closeLearnState(); render(); };
@@ -2181,7 +2169,7 @@ function renderAfterDetail() {
   const x = afterItem(cfg, it);
   const id = afterMemId(it.c, it.auf);
   const mem = S.afterMem();
-  const memPairs = CMLL_CASES.flatMap((c) => FINAL_AUFS.filter((f) => mem[afterMemId(c, f)]).map((f) => [c.name, f]));
+  const memPairs = CMLL_CASES.filter((c) => mem[afterMemId(c, '')]).map((c) => [c.name, '']);
   const full = [o.pre, x.alg].filter(Boolean).join(' ');
   app.innerHTML = `
     <div class="quiz-top">
