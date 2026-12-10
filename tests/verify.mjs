@@ -453,5 +453,26 @@ for (let i = 0; i < 400; i++) {
 // 持ち替え・M 列ずれの入った手順も読める
 check(eoAction("R U R' U R U2 R' y") && eoAction("r U R' U R U2 r'") && eoAction("M' R U R' U R U2 R'"), 'eoAction rotation/M');
 console.log('eoAction ok');
+// 学習 CMLL後のAUF: 回す前に (前AUF+手順) を回すと回した後になり、最後の AUF で答える色の面が揃う。練習の pairs も同じ最後の AUF
+{
+  const D = await import('../js/drills.js');
+  for (const c of D.CMLL_CASES) {
+    for (const f of ['', 'U', 'U2', "U'"]) {
+      for (const pre of ['', 'U2']) {
+        const r = D.cmllAfterCase(c.alg, f, pre);
+        check(r && r.finalAuf === f, `afterCase ${c.name} ${f}`);
+        const got = C.applyAlg(r.before, C.parseAlg([pre, c.alg].filter(Boolean).join(' ')));
+        check(C.isSolvedAt(got, C.F2B_STICKERS), `afterCase f2b ${c.name}`);
+        for (const t of D.AFTER_TARGETS) check(D.aufToward(r.faceOf(t), t) === f, `afterCase target ${c.name} ${t}`);
+      }
+    }
+  }
+  for (let i = 0; i < 40; i++) {
+    const c = D.CMLL_CASES[i % 42], f = ['', 'U', 'U2', "U'"][i % 4];
+    const p = generate(i % 2 ? 'cmllAfterAuf' : 'cmllAfter', { pairs: [[c.name, f]], target: ['R'], preAufs: ['U'] });
+    check(p.eoAnswers.some((e) => D.aufToward(e.face, 'R') === f) && p.alg === c.alg, `after pairs ${c.name} ${f}`);
+  }
+  console.log('afterLearn ok');
+}
 console.log(fail ? `${fail} failures` : 'all passed');
 process.exit(fail ? 1 : 0);

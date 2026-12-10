@@ -1,6 +1,6 @@
 import * as S from './store.js';
 import * as FX from './fx.js';
-import { generate, AFTER_TARGETS, ulurStickers, ulurLabels, DRILLS, CMLL_CASES, cmllDone, identifyCmll, solvesCase, solvesSquare, mergeMoves, qtmLen, DR_POSITIONS, DR_ORIS, CORNER_POSITIONS, CO_ORIS, sbPieceCount, sbCatalog, sbCaseProblem, sbHintNext, sbSearch, sbPlaceSpots, slotOf, SEARCH_PIECES, LSE_POS, eoAction, eoApply, eoActionKey } from './drills.js';
+import { generate, AFTER_TARGETS, ulurStickers, ulurLabels, DRILLS, CMLL_CASES, cmllDone, identifyCmll, solvesCase, solvesSquare, mergeMoves, qtmLen, DR_POSITIONS, DR_ORIS, CORNER_POSITIONS, CO_ORIS, sbPieceCount, sbCatalog, sbCaseProblem, sbHintNext, sbSearch, sbPlaceSpots, slotOf, SEARCH_PIECES, LSE_POS, eoAction, eoApply, eoActionKey, cmllAfterCase, centerOf } from './drills.js';
 import { CMLL_SETS } from './cmll.js';
 import { CubeView, ORIENTATIONS, COLOR_JA, COLOR_HEX, schemeFor } from './view3d.js';
 import { applyAlg, solved, parseAlg, invertAlg, STICKERS, FACES } from './cube.js';
@@ -166,7 +166,7 @@ function render() {
   if (quiz) return;
   if (pendingReload && !learn) { location.reload(); return; }
   window.scrollTo(0, 0);
-  if (learn) { learn.mode === 'search' ? renderSearch() : learn.mode === 'cmll' ? renderCmllLearn() : learn.mode === 'eolrb' ? renderEolrbLearn() : learn.detail != null ? renderLearnDetail() : renderLearn(); return; }
+  if (learn) { learn.mode === 'search' ? renderSearch() : learn.mode === 'cmll' ? renderCmllLearn() : learn.mode === 'eolrb' ? renderEolrbLearn() : learn.mode === 'after' ? renderAfterLearn() : learn.detail != null ? renderLearnDetail() : renderLearn(); return; }
   if (tab === 'home') renderHome();
   if (tab === 'learn') renderLearnTab();
   if (tab === 'history') renderHistory();
@@ -260,7 +260,7 @@ function handleEvents(events) {
 // プルダウン 1 = 分類、プルダウン 2 = 項目。FB はまだ項目がない
 const CATS = { fb: 'FB', sb: 'SB', cmll: 'CMLL', lse: 'LSE' };
 const PRACTICE_ITEMS = { fb: {}, sb: { sbSolve: '手順入力' }, cmll: { eo: 'EO', after: 'AUF', edge: 'UL/UR' }, lse: { eolrb: 'EOLRb' } };
-const LEARN_ITEMS = { fb: {}, sb: { ss: 'SS' }, cmll: { algs: '手順表' }, lse: { eolrb: 'EOLRb' } };
+const LEARN_ITEMS = { fb: {}, sb: { ss: 'SS' }, cmll: { algs: '手順表', after: 'AUF' }, lse: { eolrb: 'EOLRb' } };
 const CAT_MENU = { sb: 'sbSolve', cmll: 'cmll', lse: 'eolrb' };
 const practiceItem = (cfg) => (cfg.cat === 'cmll' ? cfg.kind : cfg.cat === 'fb' ? null : CAT_MENU[cfg.cat]);
 const learnItemOf = (cfg) => {
@@ -498,6 +498,9 @@ function renderLearnTab() {
     const n = eolrbLearnList(cfg).length;
     summary = `LSE EOLRb ・ ${eolrbLearnLabel(cfg)} ・ ${n}ケース`;
     opts = eolrbLearnOpts(cfg);
+  } else if (it === 'after') {
+    summary = `CMLL AUF ・ ${afterLearnLabel(cfg)} ・ ${afterLearnList(cfg).length}ケース`;
+    opts = afterLearnOpts(cfg);
   }
   app.innerHTML = `
     <button class="btn primary go" id="go-learn" ${it ? '' : 'disabled'}>学習スタート<small>${esc(it ? summary : `${CATS[base.lcat]}はまだありません`)}</small></button>
@@ -512,8 +515,10 @@ function renderLearnTab() {
     if (it === 'ss') (cfg.ssSearch ? openSearch(cfg) : openLearn(cfg));
     else if (it === 'algs') { learn = { mode: 'cmll', list: learnCases(cfg), detail: null }; render(); }
     else if (it === 'eolrb') { learn = { mode: 'eolrb', cfg, list: eolrbLearnList(cfg), page: 0, detail: null }; render(); }
+    else if (it === 'after') { learn = { mode: 'after', cfg, list: afterLearnList(cfg), page: 0, detail: null }; render(); }
   };
   if (it === 'eolrb') bindEolrbLearnOpts(cfg, update);
+  if (it === 'after') bindAfterLearnOpts(cfg, update);
   bindOpts(cfg, update, renderLearnTab);
 }
 
@@ -654,7 +659,7 @@ function genOpts(cfg) {
   if (cfg.menu === 'sb') return cfg.sbSqMetric === 'qstm' ? { minLen: cfg.sbMinQ, maxLen: cfg.sbMaxQ, metric: 'qstm' } : { minLen: cfg.sbMin, maxLen: cfg.sbMax };
   if (cfg.caseNo != null) return { side: cfg.sbSide, caseNo: cfg.caseNo };
   if (cfg.menu === 'sbSolve') return cfg.sbBy === 'dr' ? pieceCond(cfg) : { len: sbLenOf(cfg), lenMax: sbLenMaxOf(cfg), side: cfg.sbSide, metric: cfg.sbMetric };
-  return { sets: cfg.sets, only: selectedCases(cfg).map((c) => c.name), stats: cfg.weak ? (S.get().caseStats[drillOf(cfg)] || {}) : null, algOf, target: afterTargetsOf(cfg), preAufs: preAufsOf(cfg), distinct: cfg.edgeDistinct !== false };
+  return { sets: cfg.sets, only: selectedCases(cfg).map((c) => c.name), stats: cfg.weak ? (S.get().caseStats[drillOf(cfg)] || {}) : null, algOf, target: afterTargetsOf(cfg), preAufs: preAufsOf(cfg), distinct: cfg.edgeDistinct !== false, pairs: cfg.afterPairs || null };
 }
 
 function startQuiz(mode, override = null) {
@@ -2027,6 +2032,198 @@ function renderEolrbDetail() {
   const practice = (ids) => { stopLearnPlayers(); startQuiz('practice', { ...cfg, menu: 'eolrb', lrbCases: ids }); };
   app.querySelector('#lpractice').onclick = () => practice([c.id]);
   app.querySelector('#lpracmem').onclick = () => { if (memIds.length) practice(memIds); };
+}
+
+// ---------------- 学習: CMLL後のAUF ケース一覧 ----------------
+// 2026-12-10: ケース = CMLL ケース × 最後の AUF(手順表の手順を回した後に必要な AUF)。
+// 各ケースは「回す前」と「回した後」のキューブを並べ、答える色の U 面コーナーステッカーを強調する。
+// 手順の前の AUF を選ぶと、回す前のキューブがその AUF を戻した向きになる(回した後は同じ)
+const FINAL_AUFS = ['', 'U', 'U2', "U'"];
+const FACE_JA = { F: '前', R: '右', B: '後', L: '左' };
+const AL_MEM = { all: '全部', todo: 'まだ覚えていない', done: '覚えた' };
+const aufName = (a) => a || 'なし';
+const alLearn = (cfg) => ({
+  target: AFTER_TARGETS.includes(cfg.alTarget) ? cfg.alTarget : 'L',
+  pre: PRE_AUFS.includes(cfg.alPre) ? cfg.alPre : '',
+  finals: Array.isArray(cfg.alFinals) && cfg.alFinals.length ? FINAL_AUFS.filter((a) => cfg.alFinals.includes(a)) : [...FINAL_AUFS],
+  mem: AL_MEM[cfg.alMem] ? cfg.alMem : 'all',
+});
+const afterMemId = (c, auf, slot = S.get().settings.algSlot) => `${slot}|${c.name}|${auf}`;
+function afterLearnList(cfg) {
+  const o = alLearn(cfg), mem = S.afterMem();
+  const out = [];
+  for (const c of learnCases(cfg)) {
+    for (const auf of o.finals) {
+      const on = !!mem[afterMemId(c, auf)];
+      if (o.mem === 'all' || (o.mem === 'done') === on) out.push({ c, auf });
+    }
+  }
+  return out;
+}
+function afterLearnLabel(cfg) {
+  const o = alLearn(cfg);
+  const n = learnCases(cfg).length;
+  return [SLOT_NAMES[S.get().settings.algSlot], n === CMLL_CASES.length ? '' : `${n}ケース選択`, `${o.target}面色`, o.pre ? `手順の前に${o.pre}` : '',
+    o.finals.length === FINAL_AUFS.length ? '' : `最後のAUF ${o.finals.map(aufName).join('/')}`, o.mem === 'all' ? '' : AL_MEM[o.mem]].filter(Boolean).join(' ・ ');
+}
+function afterLearnOpts(cfg) {
+  const o = alLearn(cfg), mem = S.afterMem(), st = S.get().settings, slot = st.algSlot;
+  const nL = learnCases(cfg).length;
+  const nMem = CMLL_CASES.reduce((a, c) => a + FINAL_AUFS.filter((f) => mem[afterMemId(c, f)]).length, 0);
+  const chip = (attr, v, on, label) => `<button class="chip ${on ? 'on' : ''}" data-${attr}="${v}">${label}</button>`;
+  const scheme = schemeFor(st.up, st.front);
+  const allF = o.finals.length === FINAL_AUFS.length;
+  return `<div class="opt"><span class="sub">手順</span>
+      <div class="chips" id="slothome">${Object.entries(SLOT_NAMES).map(([k, v]) => chip('slot', k, slot === k, v)).join('')}</div></div>
+    <div class="opt" style="margin-bottom:0"><span class="sub">ケース</span></div>
+    <div class="chips" id="sets" data-learn="1">${CMLL_SETS.map((x) => chip('set', x, cfg.lsets.includes(x), x)).join('')}</div>
+    <button class="btn" id="pickcases" style="margin:10px 0 12px;padding:11px;font-size:15px">ケースを個別に選ぶ<small>選択中 ${nL} / 42 ケース(手順表と共通)</small></button>
+    <div class="opt"><span class="sub">答える色</span>
+      <div class="chips" id="altarget">${AFTER_TARGETS.map((f) => chip('t', f, o.target === f, `${f}面色(${COLOR_JA[scheme[FACES.indexOf(f)]]})`)).join('')}</div></div>
+    <div class="opt"><span class="sub">手順の前のAUF</span>
+      <div class="chips" id="alpre">${PRE_AUFS.map((a) => chip('pre', a, o.pre === a, aufName(a))).join('')}</div></div>
+    <div class="opt"><span class="sub">最後のAUF(複数可)</span>
+      <div class="chips" id="alfin">${chip('f', '*', allF, '問わない')}${FINAL_AUFS.map((a) => chip('f', a, !allF && o.finals.includes(a), aufName(a))).join('')}</div></div>
+    <div class="opt"><span class="sub">表示するケース</span>
+      <div class="chips" id="almem">${Object.entries(AL_MEM).map(([k, v]) => chip('mem', k, o.mem === k, v)).join('')}</div></div>
+    <div class="sub">表示するケース: ${afterLearnList(cfg).length}ケース ・ 覚えた ${nMem} / ${CMLL_CASES.length * 4}ケース(${SLOT_NAMES[slot]})</div>
+    <div class="sub desc">CMLLの各ケースを、手順を回した後に必要なAUF(最後のAUF)ごとに4つに分け、「回す前」と「回した後」のキューブを並べます。答える色のU面コーナーステッカーを白枠で強調します。手順の前のAUFを選ぶと、回す前のキューブがその向きになります(そのAUFを回してから手順を回す形)。手順は手順表の${SLOT_NAMES[slot]}の手順です。ケースをタップすると大きく見られ、「覚えた」の印を付けたり、そのケースを練習したりできます。</div>`;
+}
+function bindAfterLearnOpts(cfg, update) {
+  const $ = (q) => app.querySelector(q);
+  const o = alLearn(cfg);
+  $('#altarget').onclick = (e) => { const b = e.target.closest('[data-t]'); if (b) update({ alTarget: b.dataset.t }); };
+  $('#alpre').onclick = (e) => { const b = e.target.closest('[data-pre]'); if (b) update({ alPre: b.dataset.pre }); };
+  $('#almem').onclick = (e) => { const b = e.target.closest('[data-mem]'); if (b) update({ alMem: b.dataset.mem }); };
+  $('#alfin').onclick = (e) => {
+    const b = e.target.closest('[data-f]');
+    if (!b) return;
+    if (b.dataset.f === '*') { update({ alFinals: [...FINAL_AUFS] }); return; }
+    const set = o.finals.length === FINAL_AUFS.length ? new Set() : new Set(o.finals);
+    set.has(b.dataset.f) ? set.delete(b.dataset.f) : set.add(b.dataset.f);
+    update({ alFinals: set.size ? FINAL_AUFS.filter((x) => set.has(x)) : [...FINAL_AUFS] });
+  };
+}
+// 一覧・詳細の 1 ケース分の盤面と説明
+function afterItem(cfg, it) {
+  const o = alLearn(cfg);
+  const alg = parseAlg(algOf(it.c)).join(' ');
+  const r = cmllAfterCase(alg, it.auf, o.pre);
+  const lc = r.before[centerOf(o.target)];
+  const face = r.faceOf(o.target);
+  return { ...r, alg, lc, face, text: `${o.target}面色 → ${FACE_JA[face]}(${face}面)`, sub: `最後のAUF ${aufName(it.auf)}` };
+}
+function afterPairHtml(cls = '') {
+  return `<div class="alpair ${cls}"><div class="alhalf"><div class="after-label before">回す前</div></div><span class="alarr">→</span><div class="alhalf"><div class="after-label">回した後</div></div></div>`;
+}
+// 回す前・回した後のキューブを作る(視点は連動、答える色のステッカーを強調)
+function mountAfterPair(el, x, scale) {
+  const halves = el.querySelectorAll('.alhalf');
+  const views = [x.before, x.after].map((cols, i) => {
+    const v = newLearnView(halves[i], scale);
+    v.setColors(cols, null);
+    v.setEmph(S.get().settings.hideEmph ? null : lStickers(cols, x.lc));
+    return v;
+  });
+  linkViews(views[0], views[1]);
+  return views;
+}
+function renderAfterLearn() {
+  stopLearnPlayers();
+  if (learn.detail != null) { renderAfterDetail(); return; }
+  const { cfg, list } = learn;
+  const mem = S.afterMem();
+  const pages = Math.max(1, Math.ceil(list.length / LEARN_PER));
+  learn.page = Math.max(0, Math.min(learn.page || 0, pages - 1));
+  const start = learn.page * LEARN_PER;
+  const items = list.slice(start, start + LEARN_PER);
+  const pager = (id) => (pages > 1 ? `<div class="pager" id="${id}"><button data-pg="-1" ${learn.page ? '' : 'disabled'}>‹ 前へ</button><span class="sub">${learn.page + 1} / ${pages} ページ</span><button data-pg="1" ${learn.page < pages - 1 ? '' : 'disabled'}>次へ ›</button></div>` : '');
+  const xs = items.map((it) => afterItem(cfg, it));
+  const emphOn = !S.get().settings.hideEmph;
+  app.innerHTML = `
+    <div class="quiz-top">
+      <button class="x" id="lclose">✕</button>
+      <div style="text-align:center;flex:1;min-width:0"><div style="font-weight:800">CMLL 後のAUF</div><div class="sub">${esc(afterLearnLabel(cfg))} ・ ${list.length}ケース</div></div>
+      <div style="width:40px"></div>
+    </div>
+    <div class="dbar"><button class="chip dchip ${emphOn ? 'on' : ''}" id="alemph">強調</button></div>
+    ${list.length ? '' : '<div class="card sub">条件に合うケースがありません。</div>'}
+    ${pager('pgtop')}
+    <div class="lgrid algrid">${items.map((it, i) => { const id = afterMemId(it.c, it.auf); return `<div class="lcell" data-i="${i}"><div class="lno"><span>${esc(it.c.name)} ・ ${esc(xs[i].sub)}</span><button class="lmemb ${mem[id] ? 'on' : ''}" data-id="${esc(id)}">${mem[id] ? '✓ 覚えた' : '覚えた?'}</button></div>${afterPairHtml()}<div class="lcap alcap">${esc(xs[i].text)}</div></div>`; }).join('')}</div>
+    ${pager('pgbot')}
+    <div class="sub" style="text-align:center;margin-top:6px">ケースをタップすると詳しく見られます。キューブはドラッグで向きを変えられます。</div>`;
+  app.querySelector('#lclose').onclick = () => { closeLearnState(); render(); };
+  app.querySelector('#alemph').onclick = () => { S.updateSettings({ hideEmph: !S.get().settings.hideEmph }); render(); };
+  app.querySelectorAll('.lmemb').forEach((btn) => {
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      const id = btn.dataset.id, on = !S.afterMem()[id];
+      S.setAfterMem(id, on);
+      btn.classList.toggle('on', on);
+      btn.textContent = on ? '✓ 覚えた' : '覚えた?';
+    };
+  });
+  app.querySelectorAll('.pager').forEach((el) => {
+    el.onclick = (e) => { const b = e.target.closest('[data-pg]'); if (b) { learn.page += Number(b.dataset.pg); renderAfterLearn(); window.scrollTo(0, 0); } };
+  });
+  app.querySelectorAll('.lcell').forEach((cell, i) => {
+    const views = mountAfterPair(cell.querySelector('.alpair'), xs[i], 0.62);
+    const open = () => { learn.detail = start + i; render(); window.scrollTo(0, 0); };
+    views.forEach((v) => { v.onTap = open; });
+    cell.querySelector('.alcap').onclick = open;
+  });
+}
+function renderAfterDetail() {
+  const { cfg, list } = learn;
+  const idx = learn.detail;
+  const it = list[idx];
+  const o = alLearn(cfg);
+  const x = afterItem(cfg, it);
+  const id = afterMemId(it.c, it.auf);
+  const mem = S.afterMem();
+  const memPairs = CMLL_CASES.flatMap((c) => FINAL_AUFS.filter((f) => mem[afterMemId(c, f)]).map((f) => [c.name, f]));
+  const full = [o.pre, x.alg].filter(Boolean).join(' ');
+  app.innerHTML = `
+    <div class="quiz-top">
+      <button class="x" id="lback" aria-label="一覧へ">‹</button>
+      <div style="text-align:center;flex:1"><div style="font-weight:800">CMLL 後のAUF ・ ${esc(it.c.name)}(${idx + 1} / ${list.length})</div><div class="sub">${esc(x.sub)} ・ ${SLOT_NAMES[S.get().settings.algSlot]}の手順</div></div>
+      <div style="width:40px"></div>
+    </div>
+    <div class="dbar"><button class="chip dchip ${S.get().settings.hideEmph ? '' : 'on'}" id="alemph">強調</button></div>
+    <div class="wide2"><div class="wmain">
+    ${afterPairHtml('big')}
+    <div class="pager"><button id="lprev" ${idx ? '' : 'disabled'}>‹ 前のケース</button><button id="lnext" ${idx < list.length - 1 ? '' : 'disabled'}>次のケース ›</button></div>
+    </div><div class="wside">
+    <div class="card"><div class="row" style="gap:10px">${caseDiagram(it.c)}<div style="min-width:0"><b>${esc(x.text)}</b><div class="sub">${esc(x.sub)}${o.pre ? ` ・ 手順の前に ${esc(o.pre)}` : ''}</div><div class="mono algtext">${esc(full)}</div></div></div></div>
+    <button class="btn ${mem[id] ? 'primary' : ''}" id="lmem" style="margin:12px 0;padding:11px;font-size:15px">${mem[id] ? '✓ 覚えた(タップで外す)' : '覚えた印を付ける'}</button>
+    <div id="lscene" class="scene anim-view"></div>
+    <div class="animhint">回す前から手順を回すアニメーションです。キューブをタップで停止/再生(どちらも最初の局面から)、右の余白で1手進む、左の余白で1手戻る</div>
+    <button class="btn primary" id="lpractice" style="margin-top:12px">このケースを練習<small>CMLL後のAUFで、このケースだけをくり返し出題します</small></button>
+    <button class="btn" id="lpracmem" style="margin-top:8px" ${memPairs.length ? '' : 'disabled'}>覚えたケースを練習<small>${memPairs.length ? `覚えた${memPairs.length}ケースからランダムに出題します` : 'まだ覚えたケースがありません'}</small></button>
+    </div></div>`;
+  mountAfterPair(app.querySelector('.alpair'), x, 0.6);
+  const sceneEl = app.querySelector('#lscene');
+  const view = newLearnView(sceneEl, 0.48);
+  const label = document.createElement('div');
+  label.className = 'anim-label';
+  sceneEl.appendChild(label);
+  const pl = new Player(view, { label }).load(x.before, null, full);
+  learnPlayers.push(pl);
+  view.onTap = (side) => pl.tap(side);
+  pl.start();
+  const go = (d) => { learn.detail = idx + d; render(); window.scrollTo(0, 0); };
+  app.querySelector('#alemph').onclick = () => { S.updateSettings({ hideEmph: !S.get().settings.hideEmph }); render(); };
+  app.querySelector('#lmem').onclick = () => { S.setAfterMem(id, !mem[id]); render(); };
+  app.querySelector('#lback').onclick = () => { learn.page = Math.floor(idx / LEARN_PER); learn.detail = null; render(); };
+  app.querySelector('#lprev').onclick = () => go(-1);
+  app.querySelector('#lnext').onclick = () => go(1);
+  // 練習: 手順の前の AUF が「なし」なら AUF なし、それ以外は AUF ランダム(その前 AUF だけ)。答える色は学習で選んだ色
+  const practice = (pairs) => {
+    stopLearnPlayers();
+    startQuiz('practice', { ...cfg, menu: 'cmll', kind: 'after', auf: o.pre ? 'random' : 'none', afterPreAufs: o.pre ? [o.pre] : PRE_AUFS, afterTargets: [o.target], afterPairs: pairs, sets: [...CMLL_SETS], excluded: [] });
+  };
+  app.querySelector('#lpractice').onclick = () => practice([[it.c.name, it.auf]]);
+  app.querySelector('#lpracmem').onclick = () => { if (memPairs.length) practice(memPairs); };
 }
 
 // ---------------- 記録(日ごとの練習の履歴) ----------------

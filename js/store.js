@@ -323,3 +323,12 @@ export function setEolrbMem(id, on) {
   if (on) m[id] = Date.now(); else delete m[id];
   save();
 }
+
+// ---------- CMLL後のAUF の学習一覧: 覚えた印 ----------
+// afterMem['両手/片手|ケース名|最後のAUF'] = 印を付けた時刻
+export const afterMem = () => (data.afterMem ||= {});
+export function setAfterMem(id, on) {
+  const m = afterMem();
+  if (on) m[id] = Date.now(); else delete m[id];
+  save();
+}

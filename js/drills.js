@@ -431,11 +431,15 @@ export function faceOfColorU(colors, col) {
 // 面 face にあるステッカーを面 target に持っていく AUF
 export const aufToward = (face, target) => AUFS[(RING.indexOf(target) - RING.indexOf(face) + 4) % 4];
 // opts.preAufs: AUF ランダムのとき、出題する手順の前の AUF を絞る(正解の AUF のどれかが含まれるまで作り直す)
+// opts.pairs: 学習の「このケースを練習」用。[[ケース名, 最後のAUF], ...] からランダムに 1 つ選び、そのケース・最後の AUF になる問題だけ出す
 function genCmllAfterAuf(opts) {
   const allow = opts.auf === 'random' && Array.isArray(opts.preAufs) && opts.preAufs.length ? opts.preAufs.filter((a) => AUFS.includes(a)) : null;
-  const fits = (p) => !allow || !allow.length || p.aufAnswers.some((a) => allow.includes(a));
+  const pair = Array.isArray(opts.pairs) && opts.pairs.length ? pick(opts.pairs) : null;
+  if (pair) opts = { ...opts, forceCase: pair[0] };
+  const fits = (p) => (!allow || !allow.length || p.aufAnswers.some((a) => allow.includes(a)))
+    && (!pair || p.eoAnswers.some((e) => aufToward(e.face, p.target) === pair[1]));
   let p = genCmllAfterAuf1(opts);
-  for (let i = 0; i < 80 && !fits(p); i++) p = genCmllAfterAuf1(opts);
+  for (let i = 0; i < 200 && !fits(p); i++) p = genCmllAfterAuf1(opts);
   // 解答では AUF を選ばない(ユーザー指定)。手順の前の AUF は自分で判断し、面だけ答える
   return { ...p, preAnswers: p.aufAnswers, aufAnswers: null };
 }
@@ -472,6 +476,30 @@ function genCmllAfterAuf1(opts) {
     lColor: col,
     explain: `${p.explain} → ${name}のステッカー: ${detail}`,
   };
+}
+
+// 学習「CMLL後のAUF」: ケース(CMLL ケース × 最後の AUF)の回す前・回した後の盤面
+// alg = 手順表の手順。finalAuf = 手順を回した後に必要な AUF(どの答える色でも同じ)。preAuf = 手順の前に回す AUF
+// 回す前の盤面は preAuf を戻した向きで出す(preAuf を回してから手順を回すと、回した後の盤面になる)
+export function cmllAfterCase(alg, finalAuf, preAuf = '') {
+  const algMoves = C.parseAlg(alg);
+  for (const k of AUFS) {
+    let st = C.applyAlg(C.solved(), [...parse(k), ...C.invertAlg(algMoves)]);
+    const rot = f2bRotation(st);
+    if (rot && rot.length) st = C.applyAlg(st, rot);
+    const fix = ['M', 'M2', "M'"].find((m) => C.applyAlg(st, [m])[4] === 0);
+    if (st[4] !== 0 && fix) st = C.applyAlg(st, [fix]);
+    let after = C.applyAlg(st, algMoves);
+    const q = f2bRotation(after);
+    if (q && q.length) after = C.applyAlg(after, q);
+    const face = faceOfColorU(after, st[centerOf('L')]);
+    if (aufToward(face, 'L') !== finalAuf) continue;
+    const before = preAuf ? C.applyAlg(st, C.invertAlg(parse(preAuf))) : st;
+    // 答える色 t のステッカーが回した後にある面
+    const faceOf = (t) => faceOfColorU(after, st[centerOf(t)]);
+    return { before, after, faceOf, finalAuf };
+  }
+  return null;
 }
 
 // CMLL後の UL / UR: 手順を回した後、UL エッジ(U 色+L 面色)と UR エッジ(U 色+R 面色)が LSE のどの位置にあるか

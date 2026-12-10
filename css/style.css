@@ -492,3 +492,21 @@ tr.total td { border-top: 1px solid var(--line); }
 .lno { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-weight: 800; font-size: 13px; padding: 2px 0 0 4px; }
 .lmemb { border: 1px solid var(--line); background: transparent; color: var(--sub); border-radius: 999px; padding: 5px 10px; font: 700 12px inherit; font-family: inherit; cursor: pointer; white-space: nowrap; }
 .lmemb.on { background: var(--ok); border-color: var(--ok); color: #06210f; }
+
+/* 学習: CMLL後のAUF(回す前 → 回した後 の 2 つ並び) */
+.algrid { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 560px) { .algrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.alpair { display: flex; align-items: center; gap: 2px; }
+.alhalf { flex: 1; min-width: 0; position: relative; }
+.alhalf.scene { aspect-ratio: 1 / .9; max-height: none; touch-action: pan-y; }
+.alhalf .after-label { font-size: 10px; padding: 2px 6px; top: 0; z-index: 1; }
+.alarr { color: var(--sub); font-weight: 800; flex-shrink: 0; }
+.alcap { font-family: inherit; color: var(--text); }
+.alpair.big { gap: 6px; }
+.alpair.big .alhalf { border: 1px solid var(--line); border-radius: 12px; }
+.alpair.big .alhalf .after-label { font-size: 12px; padding: 4px 10px; }
+@media (min-width: 900px) and (min-height: 560px) {
+  .algrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .alpair.big .alhalf.scene { max-height: min(60vh, 520px); }
+}
+@media (min-width: 1300px) and (min-height: 560px) { .algrid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
