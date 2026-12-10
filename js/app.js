@@ -1929,10 +1929,20 @@ function renderEolrbLearn() {
     <div class="dbar"><button class="chip dchip" id="lplay">${learn.paused ? '▶ 全て再生' : '⏸ 全て停止'}</button></div>
     ${list.length ? '' : '<div class="card sub">条件に合うケースがありません。</div>'}
     ${pager('pgtop')}
-    <div class="lgrid">${items.map((c, i) => `<div class="lcell" data-i="${i}"><div class="lno">${lrbTitle(c)} ・ ${lrbLen(c, center)}手${mem[c.id] ? ' <span class="lmem">✓覚えた</span>' : ''}</div><div class="lscene"></div><div class="lcap"></div></div>`).join('')}</div>
+    <div class="lgrid">${items.map((c, i) => `<div class="lcell" data-i="${i}"><div class="lno"><span>${lrbTitle(c)} ・ ${lrbLen(c, center)}手</span><button class="lmemb ${mem[c.id] ? 'on' : ''}" data-id="${c.id}">${mem[c.id] ? '✓ 覚えた' : '覚えた?'}</button></div><div class="lscene"></div><div class="lcap"></div></div>`).join('')}</div>
     ${pager('pgbot')}
     <div class="sub" style="text-align:center;margin-top:6px">キューブをタップすると詳しく見られます。</div>`;
   app.querySelector('#lclose').onclick = () => { closeLearnState(); render(); };
+  // 一覧でも覚えた印を付け外しできる(ユーザー要望 2026-12-10)。画面は作り直さずボタンだけ変える
+  app.querySelectorAll('.lmemb').forEach((btn) => {
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      const id = Number(btn.dataset.id), on = !S.eolrbMem()[id];
+      S.setEolrbMem(id, on);
+      btn.classList.toggle('on', on);
+      btn.textContent = on ? '✓ 覚えた' : '覚えた?';
+    };
+  });
   app.querySelectorAll('.pager').forEach((el) => {
     el.onclick = (e) => { const b = e.target.closest('[data-pg]'); if (b) { learn.page += Number(b.dataset.pg); renderEolrbLearn(); window.scrollTo(0, 0); } };
   });
