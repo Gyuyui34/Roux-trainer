@@ -138,8 +138,9 @@ export class CubeView {
     this.drawHints();
   }
   // 強調はせず、見えない面にあるときだけ浮かせた写しを出すステッカー(EOLRb の BU・LU・DF、ユーザー指定 2026-12-10)
+  // set の代わりに関数(colors → 番号の集合)も渡せる。色が変わるたびに計算し直す
   setHints(set) {
-    this.hints = set && set.size ? set : null;
+    this.hints = typeof set === 'function' ? set : set && set.size ? set : null;
     this.drawHints();
   }
 
@@ -150,7 +151,8 @@ export class CubeView {
     this.hintEls = [];
     if (!this.emph && !this.hints) return;
     const u = this.size / 3;
-    const all = new Set([...(this.emph || []), ...(this.hints || [])]);
+    const hs = typeof this.hints === 'function' ? (this.colors ? this.hints(this.colors) : null) : this.hints;
+    const all = new Set([...(this.emph || []), ...(hs || [])]);
     for (const i of all) {
       const s = C.STICKERS[i];
       const tile = document.createElement('div');

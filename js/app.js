@@ -1486,7 +1486,10 @@ const lStickers = (colors, lc) => new Set(colors.map((c, i) => i).filter((i) => 
 }));
 // 出題中のキューブと、判定後の「回す前/回した後」の 3 つに強調を付ける(設定でオフにできる)
 // EOLRb: 見えない B・L・D 面にある BU・LU・DF のステッカーを、強調の写しと同じ位置に(強調はしない)
-const LRB_HINTS = new Set(['BU', 'LU', 'DF'].map((f) => stickerAt(f)));
+// その位置に UL エッジか UR エッジがあるときだけ出す(ユーザー指定 2026-12-10)
+const LRB_SPOTS = [['BU', 'UB'], ['LU', 'UL'], ['DF', 'FD']].map(([a, b]) => [stickerAt(a), stickerAt(b)]);
+const LRB_PIECES = [['UL', 'LU'], ['UR', 'RU']].map(([a, b]) => [solved()[stickerAt(a)], solved()[stickerAt(b)]].sort().join());
+const LRB_HINTS = (cols) => new Set(LRB_SPOTS.filter(([i, j]) => LRB_PIECES.includes([cols[i], cols[j]].sort().join())).map(([i]) => i));
 function applyEmph() {
   const p = quiz && quiz.current;
   if (quiz.view) quiz.view.setHints(p && p.eolrb ? LRB_HINTS : null);
