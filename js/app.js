@@ -1486,13 +1486,17 @@ const lStickers = (colors, lc) => new Set(colors.map((c, i) => i).filter((i) => 
 }));
 // 出題中のキューブと、判定後の「回す前/回した後」の 3 つに強調を付ける(設定でオフにできる)
 // EOLRb: 見えない B・L・D 面にある BU・LU・DF のステッカーを、強調の写しと同じ位置に(強調はしない)
-// その位置に UL エッジか UR エッジがあるときだけ出す(ユーザー指定 2026-12-10)
-const LRB_SPOTS = [['BU', 'UB'], ['LU', 'UL'], ['DF', 'FD']].map(([a, b]) => [stickerAt(a), stickerAt(b)]);
-const LRB_PIECES = [['UL', 'LU'], ['UR', 'RU']].map(([a, b]) => [solved()[stickerAt(a)], solved()[stickerAt(b)]].sort().join());
-const LRB_HINTS = (cols) => new Set(LRB_SPOTS.filter(([i, j]) => LRB_PIECES.includes([cols[i], cols[j]].sort().join())).map(([i]) => i));
+// 出すのは、その位置に UL・UR エッジがあって、隠れているステッカーが LU(L 面色)か RU(R 面色)のときだけ。
+// 手順を始める前の形(start と同じ色)のときだけ出し、回している途中・回した後は出さない(ユーザー指定 2026-12-10)
+const LRB_SPOTS = ['BU', 'LU', 'DF'].map((f) => stickerAt(f));
+const LRB_SIDE = [solved()[stickerAt('LU')], solved()[stickerAt('RU')]];
+const LRB_HINTS = (start) => {
+  const key = start.join();
+  return (cols) => (cols.join() === key ? new Set(LRB_SPOTS.filter((i) => LRB_SIDE.includes(cols[i]))) : null);
+};
 function applyEmph() {
   const p = quiz && quiz.current;
-  if (quiz.view) quiz.view.setHints(p && p.eolrb ? LRB_HINTS : null);
+  if (quiz.view) quiz.view.setHints(p && p.eolrb ? LRB_HINTS(p.colors) : null);
   const hide = !!S.get().settings.hideEmph;
   const on = !!(p && p.faceAns && p.lColor != null && !hide);
   const edge = !!(p && p.edgeAns && !hide);
@@ -1967,7 +1971,7 @@ function renderEolrbLearn() {
   items.forEach((c, i) => {
     const p = eolrbCaseProblem(c.id, center);
     const view = newLearnView(cells[i].querySelector('.lscene'), 0.5);
-    view.setHints(LRB_HINTS);
+    view.setHints(LRB_HINTS(p.colors));
     const rrOn = () => !!(p.rr && learn.rrOn && learn.rrOn.has(c.id));
     const pl = new Player(view, { sound: false, label: cells[i].querySelector('.lcap') }).load(p.colors, p.highlight, rrOn() ? p.rr.sols[0] : p.lseSols[0]);
     pl.paused = true;
@@ -2036,7 +2040,7 @@ function renderEolrbDetail() {
   const sceneEl = app.querySelector('#lscene');
   const view = newLearnView(sceneEl, 0.48);
   view.showBack(S.get().settings.showBack !== false);
-  view.setHints(LRB_HINTS);
+  view.setHints(LRB_HINTS(p.colors));
   const label = document.createElement('div');
   label.className = 'anim-label';
   sceneEl.appendChild(label);
