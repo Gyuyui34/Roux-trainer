@@ -2092,6 +2092,20 @@ function bindAfterLearnOpts(cfg, update) {
   $('#alpre').onclick = (e) => { const b = e.target.closest('[data-pre]'); if (b) update({ alPre: b.dataset.pre }); };
   $('#almem').onclick = (e) => { const b = e.target.closest('[data-mem]'); if (b) update({ alMem: b.dataset.mem }); };
 }
+// 一覧・詳細の上で強調する色(答える色)をその場で切り替える(ユーザー要望 2026-12-10)。学習の設定にも保存する
+function afterTargetChips(cfg) {
+  const st = S.get().settings, scheme = schemeFor(st.up, st.front), t = alLearn(cfg).target;
+  return `<span class="altchips">${AFTER_TARGETS.map((f) => `<button class="chip dchip altchip ${t === f ? 'on' : ''}" data-t="${f}" style="--c:${COLOR_HEX[scheme[FACES.indexOf(f)]]}"><i></i>${f}</button>`).join('')}</span>`;
+}
+function bindAfterTargetChips() {
+  app.querySelectorAll('.altchip').forEach((b) => {
+    b.onclick = () => {
+      learn.cfg = { ...learn.cfg, alTarget: b.dataset.t };
+      S.setLastPractice({ ...practiceCfg(), alTarget: b.dataset.t });
+      render();
+    };
+  });
+}
 // 一覧・詳細の 1 ケース分の盤面と説明
 function afterItem(cfg, it) {
   const o = alLearn(cfg);
@@ -2134,7 +2148,7 @@ function renderAfterLearn() {
       <div style="text-align:center;flex:1;min-width:0"><div style="font-weight:800">CMLL 後のAUF</div><div class="sub">${esc(afterLearnLabel(cfg))} ・ ${list.length}ケース</div></div>
       <div style="width:40px"></div>
     </div>
-    <div class="dbar"><button class="chip dchip ${emphOn ? 'on' : ''}" id="alemph">強調</button></div>
+    <div class="dbar">${afterTargetChips(cfg)}<button class="chip dchip ${emphOn ? 'on' : ''}" id="alemph">強調</button></div>
     ${list.length ? '' : '<div class="card sub">条件に合うケースがありません。</div>'}
     ${pager('pgtop')}
     <div class="lgrid algrid">${items.map((it, i) => { const id = afterMemId(it.c, it.auf); return `<div class="lcell" data-i="${i}"><div class="lno"><span>${esc(it.c.name)}</span><button class="lmemb ${mem[id] ? 'on' : ''}" data-id="${esc(id)}">${mem[id] ? '✓ 覚えた' : '覚えた?'}</button></div>${afterPairHtml()}<div class="lcap alcap">${esc(xs[i].text)}</div></div>`; }).join('')}</div>
@@ -2142,6 +2156,7 @@ function renderAfterLearn() {
     <div class="sub" style="text-align:center;margin-top:6px">ケースをタップすると詳しく見られます。キューブはドラッグで向きを変えられます。</div>`;
   app.querySelector('#lclose').onclick = () => { closeLearnState(); render(); };
   app.querySelector('#alemph').onclick = () => { S.updateSettings({ hideEmph: !S.get().settings.hideEmph }); render(); };
+  bindAfterTargetChips();
   app.querySelectorAll('.lmemb').forEach((btn) => {
     btn.onclick = (e) => {
       e.stopPropagation();
@@ -2177,7 +2192,7 @@ function renderAfterDetail() {
       <div style="text-align:center;flex:1"><div style="font-weight:800">CMLL 後のAUF ・ ${esc(it.c.name)}(${idx + 1} / ${list.length})</div><div class="sub">${esc(x.sub)} ・ ${SLOT_NAMES[S.get().settings.algSlot]}の手順</div></div>
       <div style="width:40px"></div>
     </div>
-    <div class="dbar"><button class="chip dchip ${S.get().settings.hideEmph ? '' : 'on'}" id="alemph">強調</button></div>
+    <div class="dbar">${afterTargetChips(cfg)}<button class="chip dchip ${S.get().settings.hideEmph ? '' : 'on'}" id="alemph">強調</button></div>
     <div class="wide2"><div class="wmain">
     ${afterPairHtml('big')}
     <div class="pager"><button id="lprev" ${idx ? '' : 'disabled'}>‹ 前のケース</button><button id="lnext" ${idx < list.length - 1 ? '' : 'disabled'}>次のケース ›</button></div>
@@ -2201,6 +2216,7 @@ function renderAfterDetail() {
   pl.start();
   const go = (d) => { learn.detail = idx + d; render(); window.scrollTo(0, 0); };
   app.querySelector('#alemph').onclick = () => { S.updateSettings({ hideEmph: !S.get().settings.hideEmph }); render(); };
+  bindAfterTargetChips();
   app.querySelector('#lmem').onclick = () => { S.setAfterMem(id, !mem[id]); render(); };
   app.querySelector('#lback').onclick = () => { learn.page = Math.floor(idx / LEARN_PER); learn.detail = null; render(); };
   app.querySelector('#lprev').onclick = () => go(-1);
