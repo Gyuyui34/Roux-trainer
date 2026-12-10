@@ -1093,7 +1093,7 @@ function lseEoTable(p) {
   const rows = p.lseSols.map((alg, i) => `<tr class="best" data-alg="${esc(alg)}">${i ? '' : `<th rowspan="${p.lseSols.length}" class="sq">${p.eolrb ? 'EOLRb' : p.eolr ? 'EOLR' : 'EO'}</th>`}
       <td class="n">★${p.optQ}手</td><td class="alg">${esc(u2p(alg))}</td></tr>`).join('');
   // EOLRb: r・R も使うともっと短く揃う局面は、その手順を下に追加で出す(ユーザー要望 2026-12-10)
-  const rr = p.rr ? `<div class="soltitle">r・R も使うと${p.optQ - p.rr.q}手短くなります(SB とコーナーも元どおり)</div><table class="soltab">${p.rr.sols.map((alg, i) => `<tr class="rr" data-alg="${esc(alg)}">${i ? '' : `<th rowspan="${p.rr.sols.length}" class="sq">r・R</th>`}
+  const rr = p.rr ? `<div class="soltitle">r・R も使うと${p.optQ - p.rr.q}手短くなります(SB とコーナーも元どおり、最後の AUF はなくてよい)</div><table class="soltab">${p.rr.sols.map((alg, i) => `<tr class="rr" data-alg="${esc(alg)}">${i ? '' : `<th rowspan="${p.rr.sols.length}" class="sq">r・R</th>`}
       <td class="n">◆${p.rr.q}手</td><td class="alg">${esc(u2p(alg))}</td></tr>`).join('')}</table>` : '';
   return `<div class="soltitle">QSTM(90°ごとに1手、180°は2手)</div><table class="soltab">${rows}</table>${rr}`;
 }

@@ -377,15 +377,16 @@ for (const side of ['front', 'back']) {
     const g = B.genEolrb({ by: 'cases', cases: [c.id] });
     check(g && g.lrbCase === c.id && g.optQ > 0, 'eolrb case gen');
   }
-  // r・R も使う短い手順: 75 ケース(代表の形)。手順で EOLRb が揃い、SB とコーナー(AUF 後)も元どおり、<M,U> より短い
+  // r・R も使う短い手順: 84 ケース(代表の形)。r・R の完成形 = SB・FB が元どおり、U を何回か回すとコーナーが揃い
+  // そのとき UL・UR も元の位置(= ブロックが U 面のどこにあってもよい)、EO が揃っている。<M,U> より短い
   const F2Bx = C.F2B_STICKERS.filter((i) => i !== 13 && i !== 40);
+  const E = await import('../js/eolr.js');
   const rrOk = (cols, alg) => {
-    const ms = alg.split(' ');
-    if (!B.solvesEolrb(cols, ms)) return false;
-    let st = C.applyAlg(cols, ms);
+    let st = C.applyAlg(cols, alg.split(' '));
     if (!C.isSolvedAt(st, F2Bx)) return false;
-    for (let k = 0; k < 4; k++) { if (C.isSolvedAt(st, UCs)) return true; st = C.applyAlg(st, ['U']); }
-    return false;
+    for (let k = 0; !C.isSolvedAt(st, UCs); k++) { if (k === 3) return false; st = C.applyAlg(st, ['U']); }
+    const s = E.fromColors(st);
+    return s.perm[2] === 2 && s.perm[3] === 3 && s.ori.every((o, i) => o === (i === 2 || i === 3 ? 0 : s.c % 2));
   };
   let nrr = 0;
   for (const c of cases) {
@@ -396,7 +397,7 @@ for (const side of ['front', 'back']) {
       check(q.rr.q < q.optQ && q.rr.sols.every((a) => rrOk(q.colors, a) && qtmLen(a.split(' ')) === q.rr.q), `eolrb rr ${c.id} ${center}`);
     }
   }
-  check(nrr === 75, `eolrb rr cases ${nrr}`);
+  check(nrr === 84, `eolrb rr cases ${nrr}`);
   // 練習の出題(AUF ありの形)でも、付いている r・R の手順で揃う
   let nrr2 = 0;
   for (let i = 0; i < 300; i++) {
