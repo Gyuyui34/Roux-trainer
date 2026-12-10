@@ -2276,6 +2276,20 @@ function dayItems(d) {
   return out;
 }
 const dayCount = (d) => [...dayItems(d).values()].reduce((a, x) => a + x, 0);
+// 学習で「覚えた」の印を付けたケースを、印を付けた日ごとに数える(印の時刻から作る。外すと記録からも消える)
+const MEM_CAT = [['LSE EOLRb', () => S.eolrbMem()], ['CMLL AUF', () => S.afterMem()]];
+function memByDay() {
+  const out = new Map();
+  for (const [cat, get] of MEM_CAT) {
+    for (const t of Object.values(get())) {
+      const k = S.dayKey(new Date(t));
+      const m = out.get(k) || new Map();
+      m.set(cat, (m.get(cat) || 0) + 1);
+      out.set(k, m);
+    }
+  }
+  return out;
+}
 
 function renderHistory() {
   const data = S.get();
@@ -2284,21 +2298,27 @@ function renderHistory() {
   const weeks = 17;
   const start = S.addDays(todayK, -(weeks - 1) * 7 - now.getDay());
   let cells = '';
+  const mems = memByDay();
   for (let i = 0; i < weeks * 7; i++) {
     const k = S.addDays(start, i);
     if (k > todayK) { cells += '<i style="visibility:hidden"></i>'; continue; }
-    const n = dayCount(data.days[k]);
+    const n = dayCount(data.days[k]) + (mems.has(k) ? 1 : 0);
     const lvl = n === 0 ? '' : n < 10 ? 'l1' : n < 20 ? 'l2' : n < 40 ? 'l3' : 'l4';
     cells += `<i data-d="${k}" class="${lvl} ${k === selectedDay ? 'sel' : ''}"></i>`;
   }
   const items = dayItems(data.days[selectedDay]);
   const total = [...items.values()].reduce((a, x) => a + x, 0);
+  const mem = mems.get(selectedDay) || new Map();
+  const memTotal = [...mem.values()].reduce((a, x) => a + x, 0);
+  const memTable = memTotal ? `<table style="margin-top:${total ? 14 : 0}px"><tr><th>覚えたケース</th><th class="r">ケース数</th></tr>
+      ${[...mem.entries()].map(([k, n]) => `<tr><td>${esc(k)}</td><td class="r">${n}ケース</td></tr>`).join('')}
+      ${mem.size > 1 ? `<tr class="total"><td><b>合計</b></td><td class="r"><b>${memTotal}ケース</b></td></tr>` : ''}</table>` : '';
   app.innerHTML = `<h1>記録</h1>
     <div class="card"><div class="row between sub" style="margin-bottom:8px"><span>直近${weeks}週間</span><span>色が濃いほど多く練習した日</span></div><div class="heat" id="heat">${cells}</div></div>
     <h2>${selectedDay.replace(/-/g, '/')}${selectedDay === todayK ? '(今日)' : ''}</h2>
     <div class="card">${total ? `<table><tr><th>練習した項目</th><th class="r">問題数</th></tr>
       ${[...items.entries()].map(([k, n]) => `<tr><td>${esc(k)}</td><td class="r">${n}問</td></tr>`).join('')}
-      <tr class="total"><td><b>合計</b></td><td class="r"><b>${total}問</b></td></tr></table>` : '<div class="empty">この日の練習はありません</div>'}</div>`;
+      <tr class="total"><td><b>合計</b></td><td class="r"><b>${total}問</b></td></tr></table>` : ''}${memTable}${total || memTotal ? '' : '<div class="empty">この日の練習はありません</div>'}</div>`;
   app.querySelector('#heat').onclick = (e) => { const c = e.target.closest('[data-d]'); if (c) { selectedDay = c.dataset.d; renderHistory(); } };
 }
 
