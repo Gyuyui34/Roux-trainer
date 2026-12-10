@@ -121,6 +121,8 @@ h2 { font-size: 16px; margin: 20px 0 8px; color: var(--sub); font-weight: 600; }
 .soltab td.alg { font: 700 13px ui-monospace, "SF Mono", Menlo, monospace; white-space: nowrap; }
 .soltab tr.best td { background: rgba(46,204,113,.16); }
 .soltab tr.best td.n { color: var(--ok); }
+.soltab tr.rr td { background: rgba(155,89,182,.18); }
+.soltab tr.rr td.n { color: #c39bd3; }
 .scene.solved-view { max-height: 18vh; }
 .scene.anim-view { max-height: 30vh; }
 .feedback.sb .res { font-size: 17px; }
@@ -512,3 +514,6 @@ tr.total td { border-top: 1px solid var(--line); }
 @media (min-width: 1300px) and (min-height: 560px) { .algrid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .altchips { display: flex; gap: 4px; margin-right: auto; }
 .altchip i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: var(--c); margin-right: 4px; vertical-align: -1px; border: 1px solid rgba(0,0,0,.4); }
+/* EOLRb 一覧: r・R も使うと短くなるケースの切り替えボタン */
+.lrrb { display: block; margin: 2px auto 4px; padding: 3px 10px; border-radius: 999px; border: 1px solid rgba(155,89,182,.6); background: transparent; color: #c39bd3; font: 800 12px system-ui, sans-serif; cursor: pointer; }
+.lrrb.on { background: rgba(155,89,182,.85); color: #fff; }

@@ -377,6 +377,35 @@ for (const side of ['front', 'back']) {
     const g = B.genEolrb({ by: 'cases', cases: [c.id] });
     check(g && g.lrbCase === c.id && g.optQ > 0, 'eolrb case gen');
   }
+  // r・R も使う短い手順: 75 ケース(代表の形)。手順で EOLRb が揃い、SB とコーナー(AUF 後)も元どおり、<M,U> より短い
+  const F2Bx = C.F2B_STICKERS.filter((i) => i !== 13 && i !== 40);
+  const rrOk = (cols, alg) => {
+    const ms = alg.split(' ');
+    if (!B.solvesEolrb(cols, ms)) return false;
+    let st = C.applyAlg(cols, ms);
+    if (!C.isSolvedAt(st, F2Bx)) return false;
+    for (let k = 0; k < 4; k++) { if (C.isSolvedAt(st, UCs)) return true; st = C.applyAlg(st, ['U']); }
+    return false;
+  };
+  let nrr = 0;
+  for (const c of cases) {
+    for (const center of ['u', 'd']) {
+      const q = B.eolrbCaseProblem(c.id, center);
+      if (!q.rr) continue;
+      if (center === 'u') nrr++;
+      check(q.rr.q < q.optQ && q.rr.sols.every((a) => rrOk(q.colors, a) && qtmLen(a.split(' ')) === q.rr.q), `eolrb rr ${c.id} ${center}`);
+    }
+  }
+  check(nrr === 75, `eolrb rr cases ${nrr}`);
+  // 練習の出題(AUF ありの形)でも、付いている r・R の手順で揃う
+  let nrr2 = 0;
+  for (let i = 0; i < 300; i++) {
+    const g = B.genEolrb({ by: 'len', len: 13 });
+    if (!g.rr) continue;
+    nrr2++;
+    check(g.rr.sols.every((a) => rrOk(g.colors, a) && qtmLen(a.split(' ')) === g.rr.q) && g.rr.q < g.optQ, 'eolrb rr gen');
+  }
+  check(nrr2 > 0, 'eolrb rr gen some');
 }
 // SB 手順入力「短い方」: 指定手数が front/back の短い方。短い方の解答例でどちらかが揃う
 for (const metric of ['stm', 'qstm']) {

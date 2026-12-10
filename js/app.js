@@ -1092,7 +1092,10 @@ const lseSolves = (p, moves) => (p.eolrb ? solvesEolrb : p.eolr ? solvesEolr : s
 function lseEoTable(p) {
   const rows = p.lseSols.map((alg, i) => `<tr class="best" data-alg="${esc(alg)}">${i ? '' : `<th rowspan="${p.lseSols.length}" class="sq">${p.eolrb ? 'EOLRb' : p.eolr ? 'EOLR' : 'EO'}</th>`}
       <td class="n">★${p.optQ}手</td><td class="alg">${esc(u2p(alg))}</td></tr>`).join('');
-  return `<div class="soltitle">QSTM(90°ごとに1手、180°は2手)</div><table class="soltab">${rows}</table>`;
+  // EOLRb: r・R も使うともっと短く揃う局面は、その手順を下に追加で出す(ユーザー要望 2026-12-10)
+  const rr = p.rr ? `<div class="soltitle">r・R も使うと${p.optQ - p.rr.q}手短くなります(SB とコーナーも元どおり)</div><table class="soltab">${p.rr.sols.map((alg, i) => `<tr class="rr" data-alg="${esc(alg)}">${i ? '' : `<th rowspan="${p.rr.sols.length}" class="sq">r・R</th>`}
+      <td class="n">◆${p.rr.q}手</td><td class="alg">${esc(u2p(alg))}</td></tr>`).join('')}</table>` : '';
+  return `<div class="soltitle">QSTM(90°ごとに1手、180°は2手)</div><table class="soltab">${rows}</table>${rr}`;
 }
 
 // SB の解答例: square ごとに短い順。最短の行を強調する
@@ -1915,6 +1918,8 @@ function bindEolrbLearnOpts(cfg, update) {
 }
 const lrbLen = (c, center) => (center === 'd' ? c.lenD : c.lenU);
 const lrbTitle = (c) => `No.${c.no}`;
+// 一覧の代表の形(AUF なし)で r・R も使うと短くなるか
+const lrbRR = (c, center) => eolrbCaseProblem(c.id, center).rr;
 const lrbSub = (c) => `UL→${c.ul} UR→${c.ur} ・ 悪い${c.bad}個${c.bad ? `(${c.badPos.join(' ')})` : ''}`;
 
 function renderEolrbLearn() {
@@ -1937,7 +1942,7 @@ function renderEolrbLearn() {
     <div class="dbar"><button class="chip dchip" id="lplay">${learn.paused ? '▶ 全て再生' : '⏸ 全て停止'}</button></div>
     ${list.length ? '' : '<div class="card sub">条件に合うケースがありません。</div>'}
     ${pager('pgtop')}
-    <div class="lgrid">${items.map((c, i) => `<div class="lcell" data-i="${i}"><div class="lno"><span>${lrbTitle(c)} ・ ${lrbLen(c, center)}手</span><button class="lmemb ${mem[c.id] ? 'on' : ''}" data-id="${c.id}">${mem[c.id] ? '✓ 覚えた' : '覚えた?'}</button></div><div class="lscene"></div><div class="lcap"></div></div>`).join('')}</div>
+    <div class="lgrid">${items.map((c, i) => `<div class="lcell" data-i="${i}"><div class="lno"><span>${lrbTitle(c)} ・ ${lrbLen(c, center)}手</span><button class="lmemb ${mem[c.id] ? 'on' : ''}" data-id="${c.id}">${mem[c.id] ? '✓ 覚えた' : '覚えた?'}</button></div><div class="lscene"></div><div class="lcap"></div>${lrbRR(c, center) ? `<button class="lrrb ${learn.rrOn && learn.rrOn.has(c.id) ? 'on' : ''}" data-i="${i}">r・R で ${lrbRR(c, center).q}手</button>` : ''}</div>`).join('')}</div>
     ${pager('pgbot')}
     <div class="sub" style="text-align:center;margin-top:6px">キューブをタップすると詳しく見られます。</div>`;
   app.querySelector('#lclose').onclick = () => { closeLearnState(); render(); };
@@ -1960,10 +1965,24 @@ function renderEolrbLearn() {
     const p = eolrbCaseProblem(c.id, center);
     const view = newLearnView(cells[i].querySelector('.lscene'), 0.5);
     view.setHints(LRB_HINTS);
-    const pl = new Player(view, { sound: false, label: cells[i].querySelector('.lcap') }).load(p.colors, p.highlight, p.lseSols[0]);
+    const rrOn = () => !!(p.rr && learn.rrOn && learn.rrOn.has(c.id));
+    const pl = new Player(view, { sound: false, label: cells[i].querySelector('.lcap') }).load(p.colors, p.highlight, rrOn() ? p.rr.sols[0] : p.lseSols[0]);
     pl.paused = true;
     learnPlayers.push(pl);
     entries.set(cells[i], pl);
+    // r・R も使うと短くなるケース: ボタンで再生する手順を r・R の手順に切り替える(ユーザー要望 2026-12-10)
+    const rb = cells[i].querySelector('.lrrb');
+    if (rb) rb.onclick = (e) => {
+      e.stopPropagation();
+      learn.rrOn = learn.rrOn || new Set();
+      if (learn.rrOn.has(c.id)) learn.rrOn.delete(c.id); else learn.rrOn.add(c.id);
+      rb.classList.toggle('on', rrOn());
+      const wasOn = !pl.paused;
+      pl.pause();
+      pl.load(p.colors, p.highlight, rrOn() ? p.rr.sols[0] : p.lseSols[0]);
+      pl.paused = true;
+      if (wasOn) pl.resume();
+    };
     view.onTap = () => { learn.detail = start + i; render(); };
     cells[i].querySelector('.lcap').onclick = view.onTap;
   });
