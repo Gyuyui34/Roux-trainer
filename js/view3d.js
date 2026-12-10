@@ -84,7 +84,7 @@ export class CubeView {
       const c = s.pos.map((v, a) => v * u + s.normal[a] * (u / 2));
       el.style.transform = `translate3d(${c[0]}px, ${-c[1]}px, ${c[2]}px) ${FACE_TRANSFORM[C.FACES[s.face]]}`;
     });
-    if (this.emph) this.drawHints();
+    if (this.emph || this.hints) this.drawHints();
     this.apply();
   }
 
@@ -127,7 +127,7 @@ export class CubeView {
       this.stickerEls[i].style.background = ghost ? '' : COLOR_HEX[this.scheme[c]];
       this.stickerEls[i].classList.toggle('ghost', ghost);
     });
-    if (this.emph) this.drawHints();
+    if (this.emph || this.hints) this.drawHints();
   }
 
   // 指定したステッカー(番号の集合)を目立たせる(CMLL後のAUF の L面色ステッカー)
@@ -137,20 +137,26 @@ export class CubeView {
     this.stickerEls.forEach((el, i) => el.classList.toggle('emph', !!set && set.has(i)));
     this.drawHints();
   }
+  // 強調はせず、見えない面にあるときだけ浮かせた写しを出すステッカー(EOLRb の BU・LU・DF、ユーザー指定 2026-12-10)
+  setHints(set) {
+    this.hints = set && set.size ? set : null;
+    this.drawHints();
+  }
 
   // 浮かせた写し: 元のステッカーの位置から面の外へ離し、裏返して置く。
   // 裏面は描かないので、元の面がこちらを向いていない(隠れている)ときだけ見える
   drawHints() {
     if (this.hintEls) this.hintEls.forEach((el) => el.remove());
     this.hintEls = [];
-    if (!this.emph) return;
+    if (!this.emph && !this.hints) return;
     const u = this.size / 3;
-    for (const i of this.emph) {
+    const all = new Set([...(this.emph || []), ...(this.hints || [])]);
+    for (const i of all) {
       const s = C.STICKERS[i];
       const tile = document.createElement('div');
       tile.className = 'tile hint';
       const st = document.createElement('div');
-      st.className = 'sticker emph';
+      st.className = this.emph && this.emph.has(i) ? 'sticker emph' : 'sticker';
       const src = this.stickerEls[i];
       st.style.background = src.style.background;
       if (src.dataset.lab) st.dataset.lab = src.dataset.lab;

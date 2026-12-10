@@ -3,7 +3,7 @@ import * as FX from './fx.js';
 import { generate, AFTER_TARGETS, ulurStickers, ulurLabels, DRILLS, CMLL_CASES, cmllDone, identifyCmll, solvesCase, solvesSquare, mergeMoves, qtmLen, DR_POSITIONS, DR_ORIS, CORNER_POSITIONS, CO_ORIS, sbPieceCount, sbCatalog, sbCaseProblem, sbHintNext, sbSearch, sbPlaceSpots, slotOf, SEARCH_PIECES, LSE_POS, eoAction, eoApply, eoActionKey, cmllAfterCase, centerOf } from './drills.js';
 import { CMLL_SETS } from './cmll.js';
 import { CubeView, ORIENTATIONS, COLOR_JA, COLOR_HEX, schemeFor } from './view3d.js';
-import { applyAlg, solved, parseAlg, invertAlg, STICKERS, FACES } from './cube.js';
+import { applyAlg, solved, parseAlg, invertAlg, STICKERS, FACES, stickerAt } from './cube.js';
 import { Player, u2p, invMove } from './player.js';
 import { EDGE_POS, BAD_COUNTS, START_LENS, eoCount, solvesEo } from './lse.js';
 import { LR_BAD_COUNTS, EOLR_LENS, eolrCount, solvesEolr } from './eolr.js';
@@ -1482,8 +1482,11 @@ const lStickers = (colors, lc) => new Set(colors.map((c, i) => i).filter((i) => 
   return pos[1] === 1 && Math.abs(pos[0]) === 1 && Math.abs(pos[2]) === 1 && colors[i] === lc;
 }));
 // 出題中のキューブと、判定後の「回す前/回した後」の 3 つに強調を付ける(設定でオフにできる)
+// EOLRb: 見えない B・L・D 面にある BU・LU・DF のステッカーを、強調の写しと同じ位置に(強調はしない)
+const LRB_HINTS = new Set(['BU', 'LU', 'DF'].map((f) => stickerAt(f)));
 function applyEmph() {
   const p = quiz && quiz.current;
+  if (quiz.view) quiz.view.setHints(p && p.eolrb ? LRB_HINTS : null);
   const hide = !!S.get().settings.hideEmph;
   const on = !!(p && p.faceAns && p.lColor != null && !hide);
   const edge = !!(p && p.edgeAns && !hide);
@@ -1956,6 +1959,7 @@ function renderEolrbLearn() {
   items.forEach((c, i) => {
     const p = eolrbCaseProblem(c.id, center);
     const view = newLearnView(cells[i].querySelector('.lscene'), 0.5);
+    view.setHints(LRB_HINTS);
     const pl = new Player(view, { sound: false, label: cells[i].querySelector('.lcap') }).load(p.colors, p.highlight, p.lseSols[0]);
     pl.paused = true;
     learnPlayers.push(pl);
@@ -2010,6 +2014,7 @@ function renderEolrbDetail() {
   const sceneEl = app.querySelector('#lscene');
   const view = newLearnView(sceneEl, 0.48);
   view.showBack(S.get().settings.showBack !== false);
+  view.setHints(LRB_HINTS);
   const label = document.createElement('div');
   label.className = 'anim-label';
   sceneEl.appendChild(label);
