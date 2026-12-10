@@ -488,3 +488,6 @@ body.quiz-mode .prompt { margin: 2px 0 8px; }
 .desc.open { display: block; }
 .setlink { display: flex; width: 100%; align-items: center; justify-content: space-between; text-align: left; gap: 10px; padding: 6px 0; }
 tr.total td { border-top: 1px solid var(--line); }
+/* EOLRb ケース一覧: 番号・手数・覚えた印 */
+.lno { text-align: center; font-weight: 800; font-size: 13px; padding-top: 2px; }
+.lmem { color: var(--ok); font-size: 12px; }

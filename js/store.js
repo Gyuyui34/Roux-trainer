@@ -314,3 +314,12 @@ export function resetAll() {
   data = emptyData();
   save();
 }
+
+// ---------- EOLRb のケース一覧: 覚えた印 ----------
+// eolrbMem[ケース id] = 印を付けた時刻
+export const eolrbMem = () => (data.eolrbMem ||= {});
+export function setEolrbMem(id, on) {
+  const m = eolrbMem();
+  if (on) m[id] = Date.now(); else delete m[id];
+  save();
+}

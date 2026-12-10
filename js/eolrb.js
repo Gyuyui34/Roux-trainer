@@ -95,11 +95,7 @@ function candidates(o) {
 // 条件に合う局面の数(エッジの位置・向き、センター、コーナーのずれ)
 export const eolrbCount = (o) => candidates(o).length;
 
-export function genEolrb(opts = {}) {
-  const o = opts.by ? opts : { by: 'len', len: 8 };
-  const list = candidates(o);
-  if (!list.length) return null;
-  const y = list[Math.floor(Math.random() * list.length)];
+function problemOf(y) {
   const s = decR(y >> 2), a = y & 3;
   const d = build()[y];
   const bad = badOf(s);
@@ -117,6 +113,82 @@ export function genEolrb(opts = {}) {
     caseKey: `QSTM${d}手`,
     badPos: EDGE_POS.filter((_, i) => bad[i]),
   };
+}
+
+export function genEolrb(opts = {}) {
+  if (opts.by === 'cases') return genEolrbCase(opts.cases);
+  const o = opts.by ? opts : { by: 'len', len: 8 };
+  const list = candidates(o);
+  if (!list.length) return null;
+  return problemOf(list[Math.floor(Math.random() * list.length)]);
+}
+
+// ---- ケース一覧(学習)。ユーザー指定 2026-12-10: 最初に U を回すだけの違い(AUF)は同じケース、
+// U 面センターが U 面か D 面かも区別しない → UL・UR の位置(30) × エッジの向き(32) = 960 ケース。
+// 代表の形はコーナーが揃った向き(a = 0)。UL・UR 以外の 4 本はどれがどこでも手数・手順は変わらない。
+// id = (UL の位置 * 6 + UR の位置) * 64 + 向きのビット
+const PERMS6 = (() => {
+  const out = [], rec = (p, rest) => { if (!rest.length) { out.push(p); return; } rest.forEach((v, i) => rec([...p, v], rest.filter((_, j) => j !== i))); };
+  rec([], [0, 1, 4, 5]);
+  return out;
+})();
+function caseY(id, c, k = 0) {
+  const ob = id % 64, ulp = Math.floor(id / 64 / 6), urp = Math.floor(id / 64) % 6;
+  const ori = EDGE_POS.map((_, i) => (ob >> i) & 1);
+  const free = [0, 1, 2, 3, 4, 5].filter((i) => i !== ulp && i !== urp);
+  // 残り 4 本の並べ方は、たどり着ける(FULL >= 0)ものを使う。k 番目(ランダム用)から探す
+  for (let t = 0; t < PERMS6.length; t++) {
+    const others = PERMS6[(t + k) % PERMS6.length];
+    const perm = new Array(6);
+    perm[ulp] = UL; perm[urp] = UR;
+    free.forEach((pos, j) => { perm[pos] = others[j]; });
+    const y = R.encS({ perm, ori, c }) * 4;
+    if (FULL[y] >= 0) return y;
+  }
+  return -1;
+}
+let CASES = null;
+// 全 960 ケース: 悪いエッジの数 → UL・UR の位置 → 最短手数(センター U 面) の順
+export function eolrbCases() {
+  if (CASES) return CASES;
+  const D = build(), out = [];
+  for (let ulp = 0; ulp < 6; ulp++) for (let urp = 0; urp < 6; urp++) {
+    if (ulp === urp) continue;
+    for (let ob = 0; ob < 64; ob++) {
+      const id = (ulp * 6 + urp) * 64 + ob;
+      const yu = caseY(id, 0), yd = caseY(id, 2);
+      if (yu < 0 || yd < 0) continue;
+      const bad = badOf(decR(yu >> 2)).reduce((p, b) => p + b, 0);
+      out.push({ id, ul: EDGE_POS[ulp], ur: EDGE_POS[urp], bad, badPos: EDGE_POS.filter((_, i) => (ob >> i) & 1), lenU: D[yu], lenD: D[yd] });
+    }
+  }
+  const order = (c) => EDGE_POS.indexOf(c.ul) * 6 + EDGE_POS.indexOf(c.ur);
+  out.sort((p, q) => p.bad - q.bad || order(p) - order(q) || p.lenU - q.lenU || p.id - q.id);
+  out.forEach((c, i) => { c.no = i + 1; });
+  CASES = out;
+  return out;
+}
+// ケースの代表の形(AUF なし)。center: 'u' | 'd'
+export function eolrbCaseProblem(id, center = 'u') {
+  const y = caseY(id, center === 'd' ? 2 : 0);
+  return y < 0 ? null : problemOf(y);
+}
+// 選んだケースから出題: センター(U/D)と最初の AUF はランダム(揃っている形になる AUF は除く)
+function genEolrbCase(ids) {
+  if (!ids || !ids.length) return null;
+  const D = build();
+  for (let t = 0; t < 50; t++) {
+    const id = ids[Math.floor(Math.random() * ids.length)];
+    let y = caseY(id, Math.random() < 0.5 ? 0 : 2, Math.floor(Math.random() * 24));
+    if (y < 0) continue;
+    const k = Math.floor(Math.random() * 4);
+    for (let i = 0; i < k; i++) y = step(y, 0);
+    if (D[y] <= 0) continue;
+    const p = problemOf(y);
+    p.lrbCase = id;
+    return p;
+  }
+  return null;
 }
 
 export const solvesEolrb = (colors, moves) => build()[stateOf(C.applyAlg(colors, moves))] === 0;

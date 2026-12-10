@@ -7,7 +7,7 @@ import { applyAlg, solved, parseAlg, invertAlg, STICKERS, FACES } from './cube.j
 import { Player, u2p, invMove } from './player.js';
 import { EDGE_POS, BAD_COUNTS, START_LENS, eoCount, solvesEo } from './lse.js';
 import { LR_BAD_COUNTS, EOLR_LENS, eolrCount, solvesEolr } from './eolr.js';
-import { eolrbLens, eolrbCount, solvesEolrb } from './eolrb.js';
+import { eolrbLens, eolrbCount, solvesEolrb, eolrbCases, eolrbCaseProblem } from './eolrb.js';
 
 const app = document.getElementById('app');
 const modalRoot = document.getElementById('modal-root');
@@ -495,8 +495,9 @@ function renderLearnTab() {
       <button class="btn" id="pickcases" style="margin:10px 0 0;padding:11px;font-size:15px">ケースを個別に選ぶ<small>選択中 ${nL} / 42 ケース</small></button>
       <div class="sub" style="margin-top:10px">選んだケースの手順を一覧で表示します。ケースをタップすると、その手順のアニメーションが見られます。手順の編集は設定タブの「CMLL 手順表」でできます。</div>`;
   } else if (it === 'eolrb') {
-    summary = `LSE EOLRb ・ ${lseEoLabel(cfg)}`;
-    opts = lseEoOpts(cfg).replace(/<div class="sub desc">[\s\S]*<\/div>$/, '<div class="sub desc">条件に合う形をランダムに12個並べ、QSTM最短の手順で揃うアニメーションを流します。タップするとその形の解答例を詳しく見られます。</div>');
+    const n = eolrbLearnList(cfg).length;
+    summary = `LSE EOLRb ・ ${eolrbLearnLabel(cfg)} ・ ${n}ケース`;
+    opts = eolrbLearnOpts(cfg);
   }
   app.innerHTML = `
     <button class="btn primary go" id="go-learn" ${it ? '' : 'disabled'}>学習スタート<small>${esc(it ? summary : `${CATS[base.lcat]}はまだありません`)}</small></button>
@@ -510,8 +511,9 @@ function renderLearnTab() {
   app.querySelector('#go-learn').onclick = () => {
     if (it === 'ss') (cfg.ssSearch ? openSearch(cfg) : openLearn(cfg));
     else if (it === 'algs') { learn = { mode: 'cmll', list: learnCases(cfg), detail: null }; render(); }
-    else if (it === 'eolrb') { learn = { mode: 'eolrb', cfg, list: eolrbSamples(cfg), detail: null }; render(); }
+    else if (it === 'eolrb') { learn = { mode: 'eolrb', cfg, list: eolrbLearnList(cfg), page: 0, detail: null }; render(); }
   };
+  if (it === 'eolrb') bindEolrbLearnOpts(cfg, update);
   bindOpts(cfg, update, renderLearnTab);
 }
 
@@ -578,6 +580,7 @@ const EO_KIT = {
 const allOrNull = (list) => (list.length === EDGE_POS.length ? null : list);
 function lseEoCond(cfg) {
   const k = EO_KIT[cfg.menu];
+  if (cfg.menu === 'eolrb' && cfg.lrbCases) return { by: 'cases', cases: cfg.lrbCases };
   if (cfg[k.by] === 'len') return { by: 'len', len: cfg[k.len] };
   const c = { by: 'pos', counts: cfg[k.counts].length === k.COUNTS.length ? null : cfg[k.counts], pos: cfg[k.pos] };
   if (k.ul) { c.ul = allOrNull(cfg[k.ul]); c.ur = allOrNull(cfg[k.ur]); }
@@ -585,6 +588,7 @@ function lseEoCond(cfg) {
 }
 function lseEoLabel(cfg) {
   const c = lseEoCond(cfg);
+  if (c.by === 'cases') return c.cases.length === 1 ? `ケース No.${eolrbCaseNo(c.cases[0])}` : `覚えた${c.cases.length}ケース`;
   if (c.by === 'len') return `QSTM ${c.len}手`;
   const bad = EDGE_POS.filter((p) => c.pos[p] === 'bad'), good = EDGE_POS.filter((p) => c.pos[p] === 'good');
   const parts = [c.counts ? `悪い${c.counts.join('/')}個` : '', bad.length ? `悪い:${bad.join(',')}` : '', good.length ? `合う:${good.join(',')}` : '',
@@ -998,7 +1002,7 @@ function settle(ok, rect, wrongMsg) {
     sbCase: p.caseNo != null && p.square ? `${p.square}#${p.caseNo}` : null,
     // 学習の「このケースを練習」は同じケースの繰り返しなのでレートは動かさない
     // ヒントを使ったときは、正解ならヒントで減った手数、不正解なら元の手数でレートを計算する
-    rateQ: quiz.cfg.caseNo != null ? null : rateQOf(ok || !p.hintOf ? p : p.hintOf),
+    rateQ: quiz.cfg.caseNo != null || quiz.cfg.lrbCases ? null : rateQOf(ok || !p.hintOf ? p : p.hintOf),
   });
   if (rating) { quiz.rateDelta = (quiz.rateDelta || 0) + rating.delta; quiz.rateNow = rating.after; }
   quiz.xp += gained;
@@ -1853,34 +1857,95 @@ function renderCmllDetail() {
   app.querySelector('#lnext').onclick = () => go(1);
 }
 
-// ---------------- 学習: LSE EOLRb ----------------
-// 条件に合う形をランダムに 12 個並べ、QSTM 最短の手順で揃うアニメーションを流す。タップで詳細
-const eolrbSamples = (cfg) => Array.from({ length: LEARN_PER }, () => generate('eolrb', lseEoCond(cfg))).filter(Boolean);
+// ---------------- 学習: LSE EOLRb ケース一覧 ----------------
+// ユーザー指定 2026-12-10: AUF 違いと U 面センターの位置(U/D)はまとめて全 960 ケース。
+// 悪いエッジの数 → UL・UR の位置 → 最短手数 の順に 12 個ずつ並べ、QSTM 最短の手順で揃うアニメーションを流す。
+// ケースごとに「覚えた」の印を付けられる(S.eolrbMem)。タップで詳細
+const LRB_COUNTS = [0, 2, 4, 6];
+const LRB_MEM = { all: '全部', todo: 'まだ覚えていない', done: '覚えた' };
+const eolrbCaseNo = (id) => (eolrbCases().find((c) => c.id === id) || {}).no;
+const lrbLearn = (cfg) => ({
+  counts: Array.isArray(cfg.lrbLCounts) && cfg.lrbLCounts.length ? cfg.lrbLCounts : [...LRB_COUNTS],
+  mem: LRB_MEM[cfg.lrbLMem] ? cfg.lrbLMem : 'all',
+  center: cfg.lrbLCenter === 'd' ? 'd' : 'u',
+});
+function eolrbLearnList(cfg) {
+  const o = lrbLearn(cfg), mem = S.eolrbMem();
+  return eolrbCases().filter((c) => o.counts.includes(c.bad) && (o.mem === 'all' || (o.mem === 'done') === !!mem[c.id]));
+}
+function eolrbLearnLabel(cfg) {
+  const o = lrbLearn(cfg);
+  return [o.counts.length === LRB_COUNTS.length ? '' : `悪い${o.counts.join('/')}個`, o.mem === 'all' ? '' : LRB_MEM[o.mem], `センター${o.center === 'd' ? 'D' : 'U'}面`].filter(Boolean).join(' ・ ');
+}
+function eolrbLearnOpts(cfg) {
+  const o = lrbLearn(cfg), mem = S.eolrbMem();
+  const nMem = eolrbCases().filter((c) => mem[c.id]).length;
+  const chip = (attr, v, on, label) => `<button class="chip ${on ? 'on' : ''}" data-${attr}="${v}">${label}</button>`;
+  return `<div class="opt"><span class="sub">悪いエッジの数(複数可)</span>
+      <div class="chips" id="lrbcnt">${chip('v', '*', o.counts.length === LRB_COUNTS.length, '問わない')}${LRB_COUNTS.map((n) => chip('v', n, o.counts.length < LRB_COUNTS.length && o.counts.includes(n), `${n}個`)).join('')}</div></div>
+    <div class="opt"><span class="sub">表示するケース</span>
+      <div class="chips" id="lrbmem">${Object.entries(LRB_MEM).map(([k, v]) => chip('mem', k, o.mem === k, v)).join('')}</div></div>
+    <div class="opt"><span class="sub">一覧で見せる形(U面センター)</span>
+      <div class="chips" id="lrbcenter">${chip('c', 'u', o.center === 'u', 'U面')}${chip('c', 'd', o.center === 'd', 'D面')}</div></div>
+    <div class="sub">表示するケース: ${eolrbLearnList(cfg).length}ケース ・ 覚えた ${nMem} / ${eolrbCases().length}ケース</div>
+    <div class="sub desc">EOLRbの全960ケースを並べ、QSTM最短の手順で揃うアニメーションを流します。最初にUを回すだけの違い(AUF)と、U面センターがU面かD面かは同じケースにまとめ、コーナーが揃った向きで表示します。並び順は 悪いエッジの数 → UL・URの位置 → 最短手数 です。ケースをタップすると解答例を詳しく見られ、「覚えた」の印を付けたり、そのケースを練習したりできます。</div>`;
+}
+function bindEolrbLearnOpts(cfg, update) {
+  const $ = (s) => app.querySelector(s);
+  const o = lrbLearn(cfg);
+  $('#lrbcnt').onclick = (e) => {
+    const b = e.target.closest('[data-v]');
+    if (!b) return;
+    if (b.dataset.v === '*') { update({ lrbLCounts: [...LRB_COUNTS] }); return; }
+    const set = o.counts.length === LRB_COUNTS.length ? new Set() : new Set(o.counts);
+    const v = Number(b.dataset.v);
+    set.has(v) ? set.delete(v) : set.add(v);
+    update({ lrbLCounts: set.size ? LRB_COUNTS.filter((x) => set.has(x)) : [...LRB_COUNTS] });
+  };
+  $('#lrbmem').onclick = (e) => { const b = e.target.closest('[data-mem]'); if (b) update({ lrbLMem: b.dataset.mem }); };
+  $('#lrbcenter').onclick = (e) => { const b = e.target.closest('[data-c]'); if (b) update({ lrbLCenter: b.dataset.c }); };
+}
+const lrbLen = (c, center) => (center === 'd' ? c.lenD : c.lenU);
+const lrbTitle = (c) => `No.${c.no}`;
+const lrbSub = (c) => `UL→${c.ul} UR→${c.ur} ・ 悪い${c.bad}個${c.bad ? `(${c.badPos.join(' ')})` : ''}`;
+
 function renderEolrbLearn() {
   stopLearnPlayers();
   if (learn.detail != null) { renderEolrbDetail(); return; }
   const { cfg, list } = learn;
+  const center = lrbLearn(cfg).center;
+  const mem = S.eolrbMem();
+  const pages = Math.max(1, Math.ceil(list.length / LEARN_PER));
+  learn.page = Math.max(0, Math.min(learn.page || 0, pages - 1));
+  const start = learn.page * LEARN_PER;
+  const items = list.slice(start, start + LEARN_PER);
+  const pager = (id) => (pages > 1 ? `<div class="pager" id="${id}"><button data-pg="-1" ${learn.page ? '' : 'disabled'}>‹ 前へ</button><span class="sub">${learn.page + 1} / ${pages} ページ</span><button data-pg="1" ${learn.page < pages - 1 ? '' : 'disabled'}>次へ ›</button></div>` : '');
   app.innerHTML = `
     <div class="quiz-top">
       <button class="x" id="lclose">✕</button>
-      <div style="text-align:center;flex:1;min-width:0"><div style="font-weight:800">LSE EOLRb</div><div class="sub">${esc(lseEoLabel(cfg))} ・ ランダムに${list.length}個</div></div>
+      <div style="text-align:center;flex:1;min-width:0"><div style="font-weight:800">LSE EOLRb</div><div class="sub">${esc(eolrbLearnLabel(cfg))} ・ ${list.length}ケース</div></div>
       <div style="width:40px"></div>
     </div>
-    <div class="dbar"><button class="chip dchip" id="lplay">${learn.paused ? '▶ 全て再生' : '⏸ 全て停止'}</button><button class="chip dchip" id="lshuffle">🔀 別の形を見る</button></div>
-    ${list.length ? '' : '<div class="card sub">条件に合う形がありません。</div>'}
-    <div class="lgrid">${list.map((p, i) => `<div class="lcell" data-i="${i}"><div class="lscene"></div><div class="lcap"></div></div>`).join('')}</div>
+    <div class="dbar"><button class="chip dchip" id="lplay">${learn.paused ? '▶ 全て再生' : '⏸ 全て停止'}</button></div>
+    ${list.length ? '' : '<div class="card sub">条件に合うケースがありません。</div>'}
+    ${pager('pgtop')}
+    <div class="lgrid">${items.map((c, i) => `<div class="lcell" data-i="${i}"><div class="lno">${lrbTitle(c)} ・ ${lrbLen(c, center)}手${mem[c.id] ? ' <span class="lmem">✓覚えた</span>' : ''}</div><div class="lscene"></div><div class="lcap"></div></div>`).join('')}</div>
+    ${pager('pgbot')}
     <div class="sub" style="text-align:center;margin-top:6px">キューブをタップすると詳しく見られます。</div>`;
   app.querySelector('#lclose').onclick = () => { closeLearnState(); render(); };
-  app.querySelector('#lshuffle').onclick = () => { learn.list = eolrbSamples(cfg); render(); window.scrollTo(0, 0); };
+  app.querySelectorAll('.pager').forEach((el) => {
+    el.onclick = (e) => { const b = e.target.closest('[data-pg]'); if (b) { learn.page += Number(b.dataset.pg); renderEolrbLearn(); window.scrollTo(0, 0); } };
+  });
   const cells = [...app.querySelectorAll('.lcell')];
   const entries = new Map();
-  list.forEach((p, i) => {
+  items.forEach((c, i) => {
+    const p = eolrbCaseProblem(c.id, center);
     const view = newLearnView(cells[i].querySelector('.lscene'), 0.5);
     const pl = new Player(view, { sound: false, label: cells[i].querySelector('.lcap') }).load(p.colors, p.highlight, p.lseSols[0]);
     pl.paused = true;
     learnPlayers.push(pl);
     entries.set(cells[i], pl);
-    view.onTap = () => { learn.detail = i; render(); };
+    view.onTap = () => { learn.detail = start + i; render(); };
     cells[i].querySelector('.lcap').onclick = view.onTap;
   });
   const visible = new Set();
@@ -1904,20 +1969,28 @@ function renderEolrbLearn() {
 }
 
 function renderEolrbDetail() {
-  const { list } = learn;
+  const { cfg, list } = learn;
   const idx = learn.detail;
-  const p = list[idx];
+  const c = list[idx];
+  const center = learn.center || lrbLearn(cfg).center;
+  const p = eolrbCaseProblem(c.id, center);
+  const mem = S.eolrbMem();
+  const memIds = eolrbCases().filter((x) => mem[x.id]).map((x) => x.id);
   app.innerHTML = `
     <div class="quiz-top">
       <button class="x" id="lback" aria-label="一覧へ">‹</button>
-      <div style="text-align:center;flex:1"><div style="font-weight:800">EOLRb ・ ${idx + 1} / ${list.length}</div><div class="sub">最短 QSTM ${p.optQ}手</div></div>
+      <div style="text-align:center;flex:1"><div style="font-weight:800">EOLRb ・ ${lrbTitle(c)}(${idx + 1} / ${list.length})</div><div class="sub">${esc(lrbSub(c))}</div></div>
       <div style="width:40px"></div>
     </div>
+    <div class="dbar"><button class="chip dchip ${center === 'u' ? 'on' : ''}" data-c="u">センターU面 ${c.lenU}手</button><button class="chip dchip ${center === 'd' ? 'on' : ''}" data-c="d">センターD面 ${c.lenD}手</button></div>
     <div class="wide2"><div class="wmain">
     <div id="lscene" class="scene anim-view"></div>
-    <div class="pager"><button id="lprev" ${idx ? '' : 'disabled'}>‹ 前の形</button><button id="lnext" ${idx < list.length - 1 ? '' : 'disabled'}>次の形 ›</button></div>
+    <div class="pager"><button id="lprev" ${idx ? '' : 'disabled'}>‹ 前のケース</button><button id="lnext" ${idx < list.length - 1 ? '' : 'disabled'}>次のケース ›</button></div>
     </div><div class="wside">
+    <button class="btn ${mem[c.id] ? 'primary' : ''}" id="lmem" style="margin:0 0 12px;padding:11px;font-size:15px">${mem[c.id] ? '✓ 覚えた(タップで外す)' : '覚えた印を付ける'}</button>
     <div class="feedback">${lseEoTable(p)}<div class="animhint">キューブをタップで停止/再生(どちらも最初の局面から)、右の余白で1手進む、左の余白で1手戻る。表の手順をタップするとその手順を再生します</div></div>
+    <button class="btn primary" id="lpractice" style="margin-top:12px">このケースを練習<small>手順入力で、このケースだけをくり返し出題します(AUFとセンターU/Dはランダム)</small></button>
+    <button class="btn" id="lpracmem" style="margin-top:8px" ${memIds.length ? '' : 'disabled'}>覚えたケースを練習<small>${memIds.length ? `覚えた${memIds.length}ケースからランダムに出題します` : 'まだ覚えたケースがありません'}</small></button>
     </div></div>`;
   const sceneEl = app.querySelector('#lscene');
   const view = newLearnView(sceneEl, 0.48);
@@ -1935,10 +2008,15 @@ function renderEolrbDetail() {
   };
   app.querySelectorAll('.soltab tr[data-alg]').forEach((tr) => { tr.onclick = () => play(tr.dataset.alg); });
   play(p.lseSols[0]);
-  const go = (d) => { learn.detail = idx + d; render(); };
-  app.querySelector('#lback').onclick = () => { learn.detail = null; render(); };
+  const go = (d) => { learn.detail = idx + d; render(); window.scrollTo(0, 0); };
+  app.querySelectorAll('[data-c]').forEach((b) => { b.onclick = () => { learn.center = b.dataset.c; render(); }; });
+  app.querySelector('#lmem').onclick = () => { S.setEolrbMem(c.id, !mem[c.id]); render(); };
+  app.querySelector('#lback').onclick = () => { learn.page = Math.floor(idx / LEARN_PER); learn.detail = null; learn.center = null; render(); };
   app.querySelector('#lprev').onclick = () => go(-1);
   app.querySelector('#lnext').onclick = () => go(1);
+  const practice = (ids) => { stopLearnPlayers(); startQuiz('practice', { ...cfg, menu: 'eolrb', lrbCases: ids }); };
+  app.querySelector('#lpractice').onclick = () => practice([c.id]);
+  app.querySelector('#lpracmem').onclick = () => { if (memIds.length) practice(memIds); };
 }
 
 // ---------------- 記録(日ごとの練習の履歴) ----------------

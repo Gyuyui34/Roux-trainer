@@ -363,6 +363,20 @@ for (const side of ['front', 'back']) {
   }
   const p = B.genEolrb({ by: 'pos', counts: [2], ul: ['DF'], ur: null });
   check(p && p.badPos.length === 2, 'eolrb pos');
+  // ケース一覧: 960 ケース、代表の形はコーナーが揃っていて、解答例で揃う。選んだケースから出題
+  const cases = B.eolrbCases();
+  check(cases.length === 960 && new Set(cases.map((c) => c.id)).size === 960, `eolrb cases ${cases.length}`);
+  const UCs = C.piecesStickers(C.U_CORNERS);
+  for (const c of cases.filter((_, i) => i % 37 === 0)) {
+    for (const center of ['u', 'd']) {
+      const q = B.eolrbCaseProblem(c.id, center);
+      check(q && q.optQ === (center === 'd' ? c.lenD : c.lenU) && C.isSolvedAt(q.colors, UCs) && C.isSolvedAt(q.colors, C.F2B_STICKERS), `eolrb case ${c.id} ${center}`);
+      for (const a of q.lseSols) check(B.solvesEolrb(q.colors, ex(a)) && qtmLen(a.split(' ')) === q.optQ, `eolrb case sol ${a}`);
+      check(C.applyAlg(C.solved(), q.scramble.split(' ')).every((v, j) => v === q.colors[j]), 'eolrb case scramble');
+    }
+    const g = B.genEolrb({ by: 'cases', cases: [c.id] });
+    check(g && g.lrbCase === c.id && g.optQ > 0, 'eolrb case gen');
+  }
 }
 // SB 手順入力「短い方」: 指定手数が front/back の短い方。短い方の解答例でどちらかが揃う
 for (const metric of ['stm', 'qstm']) {
