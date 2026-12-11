@@ -7,6 +7,7 @@ import * as C from './cube.js';
 import { EDGE_POS, sortSols } from './lse.js';
 import { _internal as R, LR_BAD_COUNTS, fromColors as edgeState, badOf } from './eolr.js';
 import { EOLRB_RR } from './eolrbRR.js';
+import { EOLRB_F } from './eolrbF.js';
 
 const { stepR, decR, toColors, FULL, A_T, scrambleOf, CORNER_STK } = R;
 export const MOVES = ['U', "U'", 'M', "M'"];
@@ -98,17 +99,19 @@ export const eolrbCount = (o) => candidates(o).length;
 
 // r・R も使うと <M,U> より短く揃う局面なら、その最短手順(QSTM)。{ q, sols } / なければ null
 // ケース番号は U を a 回まわしてコーナーを揃えた形の UL・UR の位置とエッジの向きで決まる(センター U/D・他の 4 本の並びは関係ない)
-export function eolrbRR(y) {
+function altKey(y) {
   const a = y & 3;
   let x = y >> 2;
   if (x % 2) return null; // U センターが F/B 面の局面は出題しない
   for (let k = 0; k < a; k++) x = stepR(x, 0);
   const s = decR(x);
   const ob = s.ori.reduce((v, o, i) => v | (o << i), 0);
-  const id = (s.perm.indexOf(UL) * 6 + s.perm.indexOf(UR)) * 64 + ob;
-  const e = EOLRB_RR[`${id}:${a}`];
-  return e ? { q: e[0], sols: e.slice(1) } : null;
+  return `${(s.perm.indexOf(UL) * 6 + s.perm.indexOf(UR)) * 64 + ob}:${a}`;
 }
+const altOf = (T, y) => { const k = altKey(y), e = k && T[k]; return e ? { q: e[0], sols: e.slice(1) } : null; };
+export const eolrbRR = (y) => altOf(EOLRB_RR, y);
+// r・R に加えて F も使うと、<M,U> と r・R だけの最短より短く揃う局面(2026-12-11)
+export const eolrbRF = (y) => altOf(EOLRB_F, y);
 
 function problemOf(y) {
   const s = decR(y >> 2), a = y & 3;
@@ -124,6 +127,7 @@ function problemOf(y) {
     optQ: d,
     lseSols: solutions(y, 4),
     rr: eolrbRR(y), // r・R を使うともっと短い手順(解答の表に追加で出す)
+    rf: eolrbRF(y), // r・R・F を使うと、さらに短い手順
     scramble: scrambleOf(y >> 2, a).join(' '),
     prompt: `EOLRbを最短で揃える手順を入力(QSTM ${d}手)`,
     caseKey: `QSTM${d}手`,

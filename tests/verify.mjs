@@ -398,6 +398,15 @@ for (const side of ['front', 'back']) {
     }
   }
   check(nrr === 84, `eolrb rr cases ${nrr}`);
+  // r・R・F の手順: FB・SB も元どおりで同じ完成形。<M,U> と r・R だけの最短より短い
+  let nrf = 0;
+  for (const c of cases) {
+    const q = B.eolrbCaseProblem(c.id, 'u');
+    if (!q.rf) continue;
+    nrf++;
+    check(q.rf.q < q.optQ && (!q.rr || q.rf.q < q.rr.q) && q.rf.sols.every((a) => rrOk(q.colors, a) && qtmLen(a.split(' ')) === q.rf.q && /F/.test(a)), `eolrb rf ${c.id}`);
+  }
+  check(nrf === 216, `eolrb rf cases ${nrf}`);
   // 練習の出題(AUF ありの形)でも、付いている r・R の手順で揃う
   let nrr2 = 0;
   for (let i = 0; i < 300; i++) {
@@ -405,6 +414,7 @@ for (const side of ['front', 'back']) {
     if (!g.rr) continue;
     nrr2++;
     check(g.rr.sols.every((a) => rrOk(g.colors, a) && qtmLen(a.split(' ')) === g.rr.q) && g.rr.q < g.optQ, 'eolrb rr gen');
+    if (g.rf) check(g.rf.sols.every((a) => rrOk(g.colors, a) && qtmLen(a.split(' ')) === g.rf.q) && g.rf.q < g.rr.q, 'eolrb rf gen');
   }
   check(nrr2 > 0, 'eolrb rr gen some');
 }

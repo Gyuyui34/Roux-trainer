@@ -1095,7 +1095,10 @@ function lseEoTable(p) {
   // EOLRb: r・R も使うともっと短く揃う局面は、その手順を下に追加で出す(ユーザー要望 2026-12-10)
   const rr = p.rr ? `<div class="soltitle">r・R も使うと${p.optQ - p.rr.q}手短くなります(SB とコーナーも元どおり、最後の AUF はなくてよい)</div><table class="soltab">${p.rr.sols.map((alg, i) => `<tr class="rr" data-alg="${esc(alg)}">${i ? '' : `<th rowspan="${p.rr.sols.length}" class="sq">r・R</th>`}
       <td class="n">◆${p.rr.q}手</td><td class="alg">${esc(u2p(alg))}</td></tr>`).join('')}</table>` : '';
-  return `<div class="soltitle">QSTM(90°ごとに1手、180°は2手)</div><table class="soltab">${rows}</table>${rr}`;
+  // r・R に加えて F も使うと、もっと短く揃う局面(ユーザー要望 2026-12-11)。FB も元どおりになる
+  const rf = p.rf ? `<div class="soltitle">F も使うと${p.optQ - p.rf.q}手短くなります(FB・SB・コーナーも元どおり、最後の AUF はなくてよい)</div><table class="soltab">${p.rf.sols.map((alg, i) => `<tr class="rf" data-alg="${esc(alg)}">${i ? '' : `<th rowspan="${p.rf.sols.length}" class="sq">F 込み</th>`}
+      <td class="n">◆${p.rf.q}手</td><td class="alg">${esc(u2p(alg))}</td></tr>`).join('')}</table>` : '';
+  return `<div class="soltitle">QSTM(90°ごとに1手、180°は2手)</div><table class="soltab">${rows}</table>${rr}${rf}`;
 }
 
 // SB の解答例: square ごとに短い順。最短の行を強調する
@@ -1926,7 +1929,14 @@ function bindEolrbLearnOpts(cfg, update) {
 const lrbLen = (c, center) => (center === 'd' ? c.lenD : c.lenU);
 const lrbTitle = (c) => `No.${c.no}`;
 // 一覧の代表の形(AUF なし)で r・R も使うと短くなるか
-const lrbRR = (c, center) => eolrbCaseProblem(c.id, center).rr;
+// 別解の種類: rr = r・R も使う、rf = r・R・F も使う。一覧で切り替えている手順は learn.alt(Map: ケース番号 → 種類)
+const LRB_ALTS = [['rr', 'r・R'], ['rf', 'F 込み']];
+const lrbAltBtns = (c, center) => {
+  const p = eolrbCaseProblem(c.id, center), on = learn.alt && learn.alt.get(c.id);
+  const bs = LRB_ALTS.filter(([k]) => p[k]).map(([k, n]) => `<button class="lrrb ${k} ${on === k ? 'on' : ''}" data-m="${k}">${n}で ${p[k].q}手</button>`);
+  return bs.length ? `<div class="lrrbs">${bs.join('')}</div>` : '';
+};
+const lrbAltAlg = (p, id) => { const k = learn.alt && learn.alt.get(id); return k && p[k] ? p[k].sols[0] : p.lseSols[0]; };
 const lrbSub = (c) => `UL→${c.ul} UR→${c.ur} ・ 悪い${c.bad}個${c.bad ? `(${c.badPos.join(' ')})` : ''}`;
 
 function renderEolrbLearn() {
@@ -1949,7 +1959,7 @@ function renderEolrbLearn() {
     <div class="dbar"><button class="chip dchip" id="lplay">${learn.paused ? '▶ 全て再生' : '⏸ 全て停止'}</button></div>
     ${list.length ? '' : '<div class="card sub">条件に合うケースがありません。</div>'}
     ${pager('pgtop')}
-    <div class="lgrid">${items.map((c, i) => `<div class="lcell" data-i="${i}"><div class="lno"><span>${lrbTitle(c)} ・ ${lrbLen(c, center)}手</span><button class="lmemb ${mem[c.id] ? 'on' : ''}" data-id="${c.id}">${mem[c.id] ? '✓ 覚えた' : '覚えた?'}</button></div><div class="lscene"></div><div class="lcap"></div>${lrbRR(c, center) ? `<button class="lrrb ${learn.rrOn && learn.rrOn.has(c.id) ? 'on' : ''}" data-i="${i}">r・R で ${lrbRR(c, center).q}手</button>` : ''}</div>`).join('')}</div>
+    <div class="lgrid">${items.map((c, i) => `<div class="lcell" data-i="${i}"><div class="lno"><span>${lrbTitle(c)} ・ ${lrbLen(c, center)}手</span><button class="lmemb ${mem[c.id] ? 'on' : ''}" data-id="${c.id}">${mem[c.id] ? '✓ 覚えた' : '覚えた?'}</button></div><div class="lscene"></div><div class="lcap"></div>${lrbAltBtns(c, center)}</div>`).join('')}</div>
     ${pager('pgbot')}
     <div class="sub" style="text-align:center;margin-top:6px">キューブをタップすると詳しく見られます。</div>`;
   app.querySelector('#lclose').onclick = () => { closeLearnState(); render(); };
@@ -1972,24 +1982,25 @@ function renderEolrbLearn() {
     const p = eolrbCaseProblem(c.id, center);
     const view = newLearnView(cells[i].querySelector('.lscene'), 0.5);
     view.setHints(LRB_HINTS(p.colors));
-    const rrOn = () => !!(p.rr && learn.rrOn && learn.rrOn.has(c.id));
-    const pl = new Player(view, { sound: false, label: cells[i].querySelector('.lcap') }).load(p.colors, p.highlight, rrOn() ? p.rr.sols[0] : p.lseSols[0]);
+    const pl = new Player(view, { sound: false, label: cells[i].querySelector('.lcap') }).load(p.colors, p.highlight, lrbAltAlg(p, c.id));
     pl.paused = true;
     learnPlayers.push(pl);
     entries.set(cells[i], pl);
-    // r・R も使うと短くなるケース: ボタンで再生する手順を r・R の手順に切り替える(ユーザー要望 2026-12-10)
-    const rb = cells[i].querySelector('.lrrb');
-    if (rb) rb.onclick = (e) => {
-      e.stopPropagation();
-      learn.rrOn = learn.rrOn || new Set();
-      if (learn.rrOn.has(c.id)) learn.rrOn.delete(c.id); else learn.rrOn.add(c.id);
-      rb.classList.toggle('on', rrOn());
-      const wasOn = !pl.paused;
-      pl.pause();
-      pl.load(p.colors, p.highlight, rrOn() ? p.rr.sols[0] : p.lseSols[0]);
-      pl.paused = true;
-      if (wasOn) pl.resume();
-    };
+    // r・R(・F)も使うと短くなるケース: ボタンで再生する手順を切り替える(ユーザー要望 2026-12-10, 12-11)。もう一度押すと <M,U> に戻る
+    cells[i].querySelectorAll('.lrrb').forEach((rb) => {
+      rb.onclick = (e) => {
+        e.stopPropagation();
+        learn.alt = learn.alt || new Map();
+        const k = rb.dataset.m;
+        if (learn.alt.get(c.id) === k) learn.alt.delete(c.id); else learn.alt.set(c.id, k);
+        cells[i].querySelectorAll('.lrrb').forEach((b) => b.classList.toggle('on', learn.alt.get(c.id) === b.dataset.m));
+        const wasOn = !pl.paused;
+        pl.pause();
+        pl.load(p.colors, p.highlight, lrbAltAlg(p, c.id));
+        pl.paused = true;
+        if (wasOn) pl.resume();
+      };
+    });
     view.onTap = () => { learn.detail = start + i; render(); };
     cells[i].querySelector('.lcap').onclick = view.onTap;
   });
@@ -2053,7 +2064,8 @@ function renderEolrbDetail() {
     pl.start();
   };
   app.querySelectorAll('.soltab tr[data-alg]').forEach((tr) => { tr.onclick = () => play(tr.dataset.alg); });
-  play(p.lseSols[0]);
+  // 一覧で r・R / F 込みに切り替えていたケースは、その手順から再生する
+  play(lrbAltAlg(p, c.id));
   const go = (d) => { learn.detail = idx + d; render(); window.scrollTo(0, 0); };
   app.querySelectorAll('[data-c]').forEach((b) => { b.onclick = () => { learn.center = b.dataset.c; render(); }; });
   app.querySelector('#lmem').onclick = () => { S.setEolrbMem(c.id, !mem[c.id]); render(); };
