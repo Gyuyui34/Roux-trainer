@@ -324,6 +324,16 @@ export function setEolrbMem(id, on) {
   save();
 }
 
+// ---------- EOLRb のケース一覧: 一覧に表示する手順(ユーザー要望 2026-12-12) ----------
+// eolrbPick[ケース id] = { m: 表示中の種類 'mu'|'rr'|'rf'|'rw', mu: 手順, rr: 手順, ... }(種類ごとに最後に選んだ手順)
+export const eolrbPick = () => (data.eolrbPick ||= {});
+export function setEolrbPick(id, k, alg) {
+  const p = (eolrbPick()[id] ||= {});
+  p.m = k;
+  if (alg) p[k] = alg;
+  save();
+}
+
 // ---------- CMLL後のAUF の学習一覧: 覚えた印 ----------
 // afterMem['両手/片手|ケース名|最後のAUF'] = 印を付けた時刻
 export const afterMem = () => (data.afterMem ||= {});

@@ -1090,16 +1090,16 @@ const lseSolves = (p, moves) => (p.eolrb ? solvesEolrb : p.eolr ? solvesEolr : s
 
 // LSE EO の解答例: QSTM で最短の手順
 function lseEoTable(p) {
-  const rows = p.lseSols.map((alg, i) => `<tr class="best" data-alg="${esc(alg)}">${i ? '' : `<th rowspan="${p.lseSols.length}" class="sq">${p.eolrb ? 'EOLRb' : p.eolr ? 'EOLR' : 'EO'}</th>`}
+  const rows = p.lseSols.map((alg, i) => `<tr class="best" data-k="mu" data-alg="${esc(alg)}">${i ? '' : `<th rowspan="${p.lseSols.length}" class="sq">${p.eolrb ? 'EOLRb' : p.eolr ? 'EOLR' : 'EO'}</th>`}
       <td class="n">★${p.optQ}手</td><td class="alg">${esc(u2p(alg))}</td></tr>`).join('');
   // EOLRb: r・R も使うともっと短く揃う局面は、その手順を下に追加で出す(ユーザー要望 2026-12-10)
-  const rr = p.rr ? `<div class="soltitle">r・R も使うと${p.optQ - p.rr.q}手短くなります(SB とコーナーも元どおり、最後の AUF はなくてよい)</div><table class="soltab">${p.rr.sols.map((alg, i) => `<tr class="rr" data-alg="${esc(alg)}">${i ? '' : `<th rowspan="${p.rr.sols.length}" class="sq">r・R</th>`}
+  const rr = p.rr ? `<div class="soltitle">r・R も使うと${p.optQ - p.rr.q}手短くなります(SB とコーナーも元どおり、最後の AUF はなくてよい)</div><table class="soltab">${p.rr.sols.map((alg, i) => `<tr class="rr" data-k="rr" data-alg="${esc(alg)}">${i ? '' : `<th rowspan="${p.rr.sols.length}" class="sq">r・R</th>`}
       <td class="n">◆${p.rr.q}手</td><td class="alg">${esc(u2p(alg))}</td></tr>`).join('')}</table>` : '';
   // r・R に加えて F も使うと、もっと短く揃う局面(ユーザー要望 2026-12-11)。FB も元どおりになる
-  const rf = p.rf ? `<div class="soltitle">F も使うと${p.optQ - p.rf.q}手短くなります(FB・SB・コーナーも元どおり、最後の AUF はなくてよい)</div><table class="soltab">${p.rf.sols.map((alg, i) => `<tr class="rf" data-alg="${esc(alg)}">${i ? '' : `<th rowspan="${p.rf.sols.length}" class="sq">F 込み</th>`}
+  const rf = p.rf ? `<div class="soltitle">F も使うと${p.optQ - p.rf.q}手短くなります(FB・SB・コーナーも元どおり、最後の AUF はなくてよい)</div><table class="soltab">${p.rf.sols.map((alg, i) => `<tr class="rf" data-k="rf" data-alg="${esc(alg)}">${i ? '' : `<th rowspan="${p.rf.sols.length}" class="sq">F 込み</th>`}
       <td class="n">◆${p.rf.q}手</td><td class="alg">${esc(u2p(alg))}</td></tr>`).join('')}</table>` : '';
   // r・R・f を使うと r・R・F よりも短い局面(ユーザー指定の 36 ケース、2026-12-11)。f は S 列も動かすので DL とセンターも元どおりになる
-  const rw = p.rw ? `<div class="soltitle">f も使うと${p.optQ - p.rw.q}手短くなります(FB・SB・コーナー・センターも元どおり、最後の AUF はなくてよい)</div><table class="soltab">${p.rw.sols.map((alg, i) => `<tr class="rw" data-alg="${esc(alg)}">${i ? '' : `<th rowspan="${p.rw.sols.length}" class="sq">f 込み</th>`}
+  const rw = p.rw ? `<div class="soltitle">f も使うと${p.optQ - p.rw.q}手短くなります(FB・SB・コーナー・センターも元どおり、最後の AUF はなくてよい)</div><table class="soltab">${p.rw.sols.map((alg, i) => `<tr class="rw" data-k="rw" data-alg="${esc(alg)}">${i ? '' : `<th rowspan="${p.rw.sols.length}" class="sq">f 込み</th>`}
       <td class="n">◆${p.rw.q}手</td><td class="alg">${esc(u2p(alg))}</td></tr>`).join('')}</table>` : '';
   return `<div class="soltitle">QSTM(90°ごとに1手、180°は2手)</div><table class="soltab">${rows}</table>${rr}${rf}${rw}`;
 }
@@ -1932,14 +1932,20 @@ function bindEolrbLearnOpts(cfg, update) {
 const lrbLen = (c, center) => (center === 'd' ? c.lenD : c.lenU);
 const lrbTitle = (c) => `No.${c.no}`;
 // 一覧の代表の形(AUF なし)で r・R も使うと短くなるか
-// 別解の種類: rr = r・R も使う、rf = r・R・F も使う、rw = r・R・f も使う。一覧で切り替えている手順は learn.alt(Map: ケース番号 → 種類)
+// 別解の種類: rr = r・R も使う、rf = r・R・F も使う、rw = r・R・f も使う。
+// 一覧で表示する種類と、種類ごとに選んだ手順はケースごとに保存する(S.eolrbPick、ユーザー要望 2026-12-12)。
+// 詳細の表で手順をタップすると、その種類のその手順が一覧の表示になる。一覧のボタンはその種類で選んだ手順を出す
 const LRB_ALTS = [['rr', 'r・R'], ['rf', 'F 込み'], ['rw', 'f 込み']];
+const lrbMode = (p, id) => { const m = (S.eolrbPick()[id] || {}).m; return m && m !== 'mu' && p[m] ? m : 'mu'; };
+const lrbAltAlg = (p, id) => {
+  const m = lrbMode(p, id), list = m === 'mu' ? p.lseSols : p[m].sols, a = (S.eolrbPick()[id] || {})[m];
+  return list.includes(a) ? a : list[0];
+};
 const lrbAltBtns = (c, center) => {
-  const p = eolrbCaseProblem(c.id, center), on = learn.alt && learn.alt.get(c.id);
+  const p = eolrbCaseProblem(c.id, center), on = lrbMode(p, c.id);
   const bs = LRB_ALTS.filter(([k]) => p[k]).map(([k, n]) => `<button class="lrrb ${k} ${on === k ? 'on' : ''}" data-m="${k}">${n}で ${p[k].q}手</button>`);
   return bs.length ? `<div class="lrrbs">${bs.join('')}</div>` : '';
 };
-const lrbAltAlg = (p, id) => { const k = learn.alt && learn.alt.get(id); return k && p[k] ? p[k].sols[0] : p.lseSols[0]; };
 const lrbSub = (c) => `UL→${c.ul} UR→${c.ur} ・ 悪い${c.bad}個${c.bad ? `(${c.badPos.join(' ')})` : ''}`;
 
 function renderEolrbLearn() {
@@ -1993,10 +1999,9 @@ function renderEolrbLearn() {
     cells[i].querySelectorAll('.lrrb').forEach((rb) => {
       rb.onclick = (e) => {
         e.stopPropagation();
-        learn.alt = learn.alt || new Map();
         const k = rb.dataset.m;
-        if (learn.alt.get(c.id) === k) learn.alt.delete(c.id); else learn.alt.set(c.id, k);
-        cells[i].querySelectorAll('.lrrb').forEach((b) => b.classList.toggle('on', learn.alt.get(c.id) === b.dataset.m));
+        S.setEolrbPick(c.id, lrbMode(p, c.id) === k ? 'mu' : k);
+        cells[i].querySelectorAll('.lrrb').forEach((b) => b.classList.toggle('on', lrbMode(p, c.id) === b.dataset.m));
         const wasOn = !pl.paused;
         pl.pause();
         pl.load(p.colors, p.highlight, lrbAltAlg(p, c.id));
@@ -2047,7 +2052,7 @@ function renderEolrbDetail() {
     <div class="pager"><button id="lprev" ${idx ? '' : 'disabled'}>‹ 前のケース</button><button id="lnext" ${idx < list.length - 1 ? '' : 'disabled'}>次のケース ›</button></div>
     </div><div class="wside">
     <button class="btn ${mem[c.id] ? 'primary' : ''}" id="lmem" style="margin:0 0 12px;padding:11px;font-size:15px">${mem[c.id] ? '✓ 覚えた(タップで外す)' : '覚えた印を付ける'}</button>
-    <div class="feedback">${lseEoTable(p)}<div class="animhint">キューブをタップで停止/再生(どちらも最初の局面から)、右の余白で1手進む、左の余白で1手戻る。表の手順をタップするとその手順を再生します</div></div>
+    <div class="feedback">${lseEoTable(p)}<div class="animhint">キューブをタップで停止/再生(どちらも最初の局面から)、右の余白で1手進む、左の余白で1手戻る。表の手順をタップするとその手順を再生し、一覧にもその手順を表示します(次回以降も)</div></div>
     <button class="btn primary" id="lpractice" style="margin-top:12px">このケースを練習<small>手順入力で、このケースだけをくり返し出題します(AUFとセンターU/Dはランダム)</small></button>
     <button class="btn" id="lpracmem" style="margin-top:8px" ${memIds.length ? '' : 'disabled'}>覚えたケースを練習<small>${memIds.length ? `覚えた${memIds.length}ケースからランダムに出題します` : 'まだ覚えたケースがありません'}</small></button>
     </div></div>`;
@@ -2066,7 +2071,8 @@ function renderEolrbDetail() {
     view.onTap = (side) => pl.tap(side);
     pl.start();
   };
-  app.querySelectorAll('.soltab tr[data-alg]').forEach((tr) => { tr.onclick = () => play(tr.dataset.alg); });
+  // 表の手順をタップすると、その手順を一覧に表示する手順にする(次回以降も、ユーザー要望 2026-12-12)
+  app.querySelectorAll('.soltab tr[data-alg]').forEach((tr) => { tr.onclick = () => { S.setEolrbPick(c.id, tr.dataset.k, tr.dataset.alg); play(tr.dataset.alg); }; });
   // 一覧で r・R / F 込みに切り替えていたケースは、その手順から再生する
   play(lrbAltAlg(p, c.id));
   const go = (d) => { learn.detail = idx + d; render(); window.scrollTo(0, 0); };
