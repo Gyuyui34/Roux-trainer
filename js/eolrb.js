@@ -128,7 +128,7 @@ function problemOf(y) {
     colors: toColors(s, a),
     highlight: null,
     optQ: d,
-    lseSols: solutions(y, 4),
+    lseSols: solutions(y, 40), // 同じ手数の手順は最大 40 個(ユーザー指定 2026-12-12)
     rr: eolrbRR(y), // r・R を使うともっと短い手順(解答の表に追加で出す)
     rf: eolrbRF(y), // r・R・F を使うと、さらに短い手順
     rw: eolrbRW(y), // r・R・f を使うと、r・R・F よりさらに短い手順
