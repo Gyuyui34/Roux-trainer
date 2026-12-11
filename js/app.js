@@ -1101,7 +1101,7 @@ function lseEoTable(p) {
   // r・R・f を使うと r・R・F よりも短い局面(ユーザー指定の 36 ケース、2026-12-11)。f は S 列も動かすので DL とセンターも元どおりになる
   const rw = p.rw ? `<div class="soltitle">f も使うと${p.optQ - p.rw.q}手短くなります(FB・SB・コーナー・センターも元どおり、最後の AUF はなくてよい)</div><table class="soltab">${p.rw.sols.map((alg, i) => `<tr class="rw" data-k="rw" data-alg="${esc(alg)}">${i ? '' : `<th rowspan="${p.rw.sols.length}" class="sq">f 込み</th>`}
       <td class="n">◆${p.rw.q}手</td><td class="alg">${esc(u2p(alg))}</td></tr>`).join('')}</table>` : '';
-  return `<div class="soltitle">QSTM(90°ごとに1手、180°は2手)</div><table class="soltab">${rows}</table>${rr}${rf}${rw}`;
+  return `<div class="soltitle">QSTM(90°ごとに1手、180°は2手${p.eolrb ? '。最初の AUF (U) は数えない' : ''})</div><table class="soltab">${rows}</table>${rr}${rf}${rw}`;
 }
 
 // SB の解答例: square ごとに短い順。最短の行を強調する
@@ -1129,7 +1129,7 @@ function showSeq() {
   const merged = mergeMoves(quiz.seq);
   const h = quiz.current.hints;
   el.innerHTML = (h ? `<span class="sub hintmv">💡${esc(u2p(h.join(' ')))} の後:</span> ` : '') + (quiz.seq.length
-    ? `<span class="mono">${esc(u2p(merged.join(' ')) || '(打ち消し合って0手)')}</span><b>QSTM ${qtmLen(merged)}${quiz.current.lseEo ? '' : ` / STM ${merged.length}`}</b>`
+    ? `<span class="mono">${esc(u2p(merged.join(' ')) || '(打ち消し合って0手)')}</span><b>QSTM ${quiz.current.lseEo ? lseQ(quiz.current, merged) : qtmLen(merged)}${quiz.current.lseEo ? '' : ` / STM ${merged.length}`}</b>`
     : '<span class="sub">ボタンを押して手順を入力</span>');
 }
 
@@ -1165,13 +1165,17 @@ function hidePad() {
   app.querySelectorAll('.pad, .padrow').forEach((el) => { el.hidden = true; });
 }
 
+// LSE 系の手数(QSTM)。EOLRb は最初の AUF(先頭の U 系)を数えない(ユーザー指定 2026-12-12)
+const lseQ = (p, merged) => qtmLen(p.eolrb && merged.length && merged[0][0] === 'U' ? merged.slice(1) : merged);
+
 // 入力した手順の手数を STM と QSTM で並べ、最短だった方に印を付ける
 function seqSummary(p) {
   const merged = mergeMoves(quiz.seq);
   if (p.lseEo) {
-    const ok = lseSolves(p, quiz.seq) && qtmLen(merged) <= p.optQ;
-    return `<div class="sub seqsum">入力: <span class="mono">${esc(u2p(merged.join(' ')))}</span><br>
-    <span class="${ok ? 'hit' : ''}">QSTM ${qtmLen(merged)}手(最短${p.optQ}手)${ok ? ' ✓' : ''}</span></div>`;
+    const q = lseQ(p, merged), auf = p.eolrb && merged.length && merged[0][0] === 'U';
+    const ok = lseSolves(p, quiz.seq) && q <= p.optQ;
+    return `<div class="sub seqsum">入力: <span class="mono">${esc(u2p((auf ? [`(${merged[0]})`, ...merged.slice(1)] : merged).join(' ')))}</span><br>
+    <span class="${ok ? 'hit' : ''}">QSTM ${q}手${auf ? '(最初の AUF は数えない)' : ''}(最短${p.optQ}手)${ok ? ' ✓' : ''}</span></div>`;
   }
   const solved = solvesSquare(p.colors, p.square, quiz.seq);
   const item = (name, n, opt) => `<span class="${solved && n <= opt ? 'hit' : ''}">${name} ${n}手(最短${opt}手)${solved && n <= opt ? ' ✓' : ''}</span>`;
@@ -1300,7 +1304,7 @@ function answerSeq(btn) {
   if (p.lseEo) {
     // LSE EO は QSTM で最短なら正解
     const done = lseSolves(p, quiz.seq);
-    const ok = done && qtmLen(mergeMoves(quiz.seq)) <= p.optQ;
+    const ok = done && lseQ(p, mergeMoves(quiz.seq)) <= p.optQ;
     quiz.okVia = '';
     app.querySelector('#seq').classList.add(ok ? 'correct' : 'wrong');
     hidePad();

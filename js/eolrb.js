@@ -48,6 +48,23 @@ function build() {
   return DIST;
 }
 
+// 最初の AUF(U を回すだけ)は手数に数えない(ユーザー指定 2026-12-12)。FREE[y] = min_k DIST[U^k y]
+let FREE = null;
+function buildFree() {
+  if (FREE) return FREE;
+  const D = build();
+  FREE = new Int8Array(N).fill(-1);
+  for (let y = 0; y < N; y++) {
+    if (D[y] < 0) continue;
+    let m = D[y], z = y;
+    for (let k = 1; k < 4; k++) { z = step(z, 0); m = Math.min(m, D[z]); }
+    FREE[y] = m;
+  }
+  return FREE;
+}
+// AUF は (U) のようにカッコを付けて書く(k = 先に U を回す回数)
+const AUF_TXT = ['', '(U)', '(U2)', "(U')"];
+
 function stateOf(cols) {
   const s = edgeState(cols);
   let a = 0, st = cols;
@@ -55,8 +72,9 @@ function stateOf(cols) {
   return R.encS(s) * 4 + (a % 4);
 }
 
+// 最初の AUF を数えない最短手順。AUF があれば先頭に (U) などを付ける
 export function solutions(y, want = 4) {
-  const D = build(), out = [];
+  const D = build(), f = buildFree()[y], out = [];
   const TRY = [3, 1, 2, 0]; // M' → U' の多い手順を先に集める
   const walk = (z, path) => {
     if (out.length >= 3000) return;
@@ -67,15 +85,16 @@ export function solutions(y, want = 4) {
       if (D[w] === d - 1) { path.push(MOVES[mi]); walk(w, path); path.pop(); }
     }
   };
-  walk(y, []);
+  let z = y;
+  for (let k = 0; k < 4; k++, z = step(z, 0)) if (D[z] === f) walk(z, k ? [AUF_TXT[k]] : []);
   return sortSols(out, want);
 }
 
 // 出題条件は EOLR と同じ形: { by: 'len', len } / { by: 'pos', counts, pos, ul, ur }
 export const LRB_BAD_COUNTS = LR_BAD_COUNTS;
 function matchY(y, o) {
-  const D = build();
-  if ((y >> 2) % 2 || D[y] <= 0) return false; // U センターが U/D 面で、まだ揃っていない
+  const D = buildFree();
+  if ((y >> 2) % 2 || D[y] <= 0) return false; // U センターが U/D 面で、AUF だけでは揃わない
   if (o.by === 'len') return D[y] === o.len;
   const s = decR(y >> 2), bad = badOf(s);
   const n = bad.reduce((p, b) => p + b, 0);
@@ -98,7 +117,7 @@ function candidates(o) {
 // 条件に合う局面の数(エッジの位置・向き、センター、コーナーのずれ)
 export const eolrbCount = (o) => candidates(o).length;
 
-// r・R も使うと <M,U> より短く揃う局面なら、その最短手順(QSTM)。{ q, sols } / なければ null
+// r・R も使うと <M,U> より短く揃うケースなら、その最短手順(QSTM、最初の AUF は数えない)。{ q, sols } / なければ null
 // ケース番号は U を a 回まわしてコーナーを揃えた形の UL・UR の位置とエッジの向きで決まる(センター U/D・他の 4 本の並びは関係ない)
 function altKey(y) {
   const a = y & 3;
@@ -107,18 +126,28 @@ function altKey(y) {
   for (let k = 0; k < a; k++) x = stepR(x, 0);
   const s = decR(x);
   const ob = s.ori.reduce((v, o, i) => v | (o << i), 0);
-  return `${(s.perm.indexOf(UL) * 6 + s.perm.indexOf(UR)) * 64 + ob}:${a}`;
+  return [(s.perm.indexOf(UL) * 6 + s.perm.indexOf(UR)) * 64 + ob, a];
 }
-const altOf = (T, y) => { const k = altKey(y), e = k && T[k]; return e ? { q: e[0], sols: e.slice(1) } : null; };
+// データはケースごと [手数, [aT, 手順...], ...]。今の形(a)から aT の形へは U を (a - aT) mod 4 回(AUF)
+const altOf = (T, y) => {
+  const k = altKey(y), e = k && T[k[0]];
+  if (!e) return null;
+  const sols = [];
+  for (const [aT, ...ss] of e.slice(1)) {
+    const auf = AUF_TXT[(k[1] - aT + 4) % 4];
+    for (const alg of ss) sols.push(auf ? `${auf} ${alg}` : alg);
+  }
+  return { q: e[0], sols };
+};
 export const eolrbRR = (y) => altOf(EOLRB_RR, y);
 // r・R に加えて F も使うと、<M,U> と r・R だけの最短より短く揃う局面(2026-12-11)
 export const eolrbRF = (y) => altOf(EOLRB_F, y);
-// r・R・f を使うと r・R・F より短く揃う局面(ユーザー指定の 36 ケースだけ、2026-12-11)
+// r・R・f を使うと r・R・F より短く揃うケース(2026-12-11 ユーザー指定、AUF を数えない数え方で 24 ケース)
 export const eolrbRW = (y) => altOf(EOLRB_FW, y);
 
 function problemOf(y) {
   const s = decR(y >> 2), a = y & 3;
-  const d = build()[y];
+  const d = buildFree()[y]; // 最初の AUF は数えない
   const bad = badOf(s);
   return {
     lseEo: true,
@@ -133,7 +162,7 @@ function problemOf(y) {
     rf: eolrbRF(y), // r・R・F を使うと、さらに短い手順
     rw: eolrbRW(y), // r・R・f を使うと、r・R・F よりさらに短い手順
     scramble: scrambleOf(y >> 2, a).join(' '),
-    prompt: `EOLRbを最短で揃える手順を入力(QSTM ${d}手)`,
+    prompt: `EOLRbを最短で揃える手順を入力(QSTM ${d}手、最初の AUF は数えない)`,
     caseKey: `QSTM${d}手`,
     badPos: EDGE_POS.filter((_, i) => bad[i]),
   };
@@ -175,7 +204,7 @@ let CASES = null;
 // 全 960 ケース: 悪いエッジの数 → UL・UR の位置 → 最短手数(センター U 面) の順
 export function eolrbCases() {
   if (CASES) return CASES;
-  const D = build(), out = [];
+  const D = buildFree(), out = [];
   for (let ulp = 0; ulp < 6; ulp++) for (let urp = 0; urp < 6; urp++) {
     if (ulp === urp) continue;
     for (let ob = 0; ob < 64; ob++) {
@@ -200,7 +229,7 @@ export function eolrbCaseProblem(id, center = 'u') {
 // 選んだケースから出題: センター(U/D)と最初の AUF はランダム(揃っている形になる AUF は除く)
 function genEolrbCase(ids) {
   if (!ids || !ids.length) return null;
-  const D = build();
+  const D = buildFree();
   for (let t = 0; t < 50; t++) {
     const id = ids[Math.floor(Math.random() * ids.length)];
     let y = caseY(id, Math.random() < 0.5 ? 0 : 2, Math.floor(Math.random() * 24));
@@ -218,6 +247,6 @@ function genEolrbCase(ids) {
 export const solvesEolrb = (colors, moves) => build()[stateOf(C.applyAlg(colors, moves))] === 0;
 
 let lens = null;
-export const eolrbLens = () => lens || (lens = [...new Set(candidates({ by: 'pos' }).map((y) => build()[y]))].sort((p, q) => p - q));
+export const eolrbLens = () => lens || (lens = [...new Set(candidates({ by: 'pos' }).map((y) => buildFree()[y]))].sort((p, q) => p - q));
 
-export const _internalB = { isEolrb, stateOf, build, N };
+export const _internalB = { isEolrb, stateOf, build, buildFree, N };

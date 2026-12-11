@@ -21,9 +21,11 @@ export class Player {
   }
 
   // colors0: 最初の盤面 / highlight: '0'/'1' の文字列(なければ null) / alg: 内部表記の手順
+  // 最初の AUF は (U) のようにカッコ付きで書ける(表示はカッコ付き、回すのは U)
   load(colors0, highlight, alg) {
-    const internal = alg.split(' ').filter(Boolean);
-    this.moves = u2p(alg).split(' ').filter(Boolean);
+    const internal = alg.replace(/[()]/g, '').split(' ').filter(Boolean);
+    this.labels = u2p(alg).split(' ').filter(Boolean);
+    this.moves = this.labels.map((m) => m.replace(/[()]/g, ''));
     this.colors = [colors0];
     this.marks = [highlight ? highlight.split('') : null];
     for (const m of internal) {
@@ -57,7 +59,7 @@ export class Player {
   show() {
     if (!this.label || this.dead) return;
     const cur = this.view.moving ? this.pos : -1;
-    this.label.innerHTML = this.moves.map((m, k) => `<span class="${k === cur ? 'cur' : k < this.pos ? 'done' : ''}">${esc(m)}</span>`).join(' ')
+    this.label.innerHTML = this.labels.map((m, k) => `<span class="${k === cur ? 'cur' : k < this.pos ? 'done' : ''}">${esc(m)}</span>`).join(' ')
       + (this.paused ? ' <span class="pause">⏸</span>' : '');
   }
 

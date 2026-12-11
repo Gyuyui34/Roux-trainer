@@ -347,7 +347,10 @@ for (const side of ['front', 'back']) {
 // EOLRb: 完成形・最短・スクランブル・条件
 {
   const B = await import('../js/eolrb.js');
-  const ex = (a) => a.split(' ').flatMap((m) => (m.endsWith('2') ? [m[0], m[0]] : [m]));
+  const unp = (a) => a.replace(/[()]/g, '');
+  // 最初の AUF は (U) のようにカッコ付き、手数に数えない(2026-12-12)
+  const aq = (a) => qtmLen(a.split(' ').filter((m) => m[0] !== '('));
+  const ex = (a) => unp(a).split(' ').flatMap((m) => (m.endsWith('2') ? [m[0], m[0]] : [m]));
   check(B.solvesEolrb(C.solved(), ['U']) && B.solvesEolrb(C.solved(), ["U'"]) && !B.solvesEolrb(C.solved(), []) && !B.solvesEolrb(C.solved(), ['U', 'U']), 'eolrb goal U');
   check(B.solvesEolrb(C.solved(), ['M', 'U']), 'eolrb goal center F/B');
   const brute = (cols, depth) => B.solvesEolrb(cols, []) || (depth > 0 && B.MOVES.some((m) => brute(C.applyAlg(cols, [m]), depth - 1)));
@@ -357,8 +360,8 @@ for (const side of ['front', 'back']) {
       check(p && p.optQ === n, `eolrb len ${n}`);
       check(C.isSolvedAt(p.colors, C.F2B_STICKERS) && (p.colors[4] === 0 || p.colors[31] === 0), 'eolrb start');
       check(C.applyAlg(C.solved(), p.scramble.split(' ')).every((v, j) => v === p.colors[j]), 'eolrb scramble');
-      for (const a of p.lseSols) check(B.solvesEolrb(p.colors, ex(a)) && qtmLen(a.split(' ')) === n, `eolrb sol ${a}`);
-      if (n <= 7) check(!brute(p.colors, n - 1), `eolrb optimal ${n}`);
+      for (const a of p.lseSols) check(B.solvesEolrb(p.colors, ex(a)) && aq(a) === n && !/\(/.test(a.split(' ').slice(1).join(' ')), `eolrb sol ${a}`);
+      if (n <= 7) check(['', 'U', 'U2', "U'"].every((u) => !brute(C.applyAlg(p.colors, u ? [u] : []), n - 1)), `eolrb optimal ${n}`);
     }
   }
   const p = B.genEolrb({ by: 'pos', counts: [2], ul: ['DF'], ur: null });
@@ -371,18 +374,18 @@ for (const side of ['front', 'back']) {
     for (const center of ['u', 'd']) {
       const q = B.eolrbCaseProblem(c.id, center);
       check(q && q.optQ === (center === 'd' ? c.lenD : c.lenU) && C.isSolvedAt(q.colors, UCs) && C.isSolvedAt(q.colors, C.F2B_STICKERS), `eolrb case ${c.id} ${center}`);
-      for (const a of q.lseSols) check(B.solvesEolrb(q.colors, ex(a)) && qtmLen(a.split(' ')) === q.optQ, `eolrb case sol ${a}`);
+      for (const a of q.lseSols) check(B.solvesEolrb(q.colors, ex(a)) && aq(a) === q.optQ, `eolrb case sol ${a}`);
       check(C.applyAlg(C.solved(), q.scramble.split(' ')).every((v, j) => v === q.colors[j]), 'eolrb case scramble');
     }
     const g = B.genEolrb({ by: 'cases', cases: [c.id] });
-    check(g && g.lrbCase === c.id && g.optQ > 0, 'eolrb case gen');
+    check(c.lenU === 0 ? !g : g && g.lrbCase === c.id && g.optQ > 0, 'eolrb case gen');
   }
-  // r・R も使う短い手順: 84 ケース(代表の形)。r・R の完成形 = SB・FB が元どおり、U を何回か回すとコーナーが揃い
+  // r・R も使う短い手順: 99 ケース(最初の AUF を数えない)(代表の形)。r・R の完成形 = SB・FB が元どおり、U を何回か回すとコーナーが揃い
   // そのとき UL・UR も元の位置(= ブロックが U 面のどこにあってもよい)、EO が揃っている。<M,U> より短い
   const F2Bx = C.F2B_STICKERS.filter((i) => i !== 13 && i !== 40);
   const E = await import('../js/eolr.js');
   const rrOk = (cols, alg) => {
-    let st = C.applyAlg(cols, alg.split(' '));
+    let st = C.applyAlg(cols, unp(alg).split(' '));
     if (!C.isSolvedAt(st, F2Bx)) return false;
     for (let k = 0; !C.isSolvedAt(st, UCs); k++) { if (k === 3) return false; st = C.applyAlg(st, ['U']); }
     const s = E.fromColors(st);
@@ -394,37 +397,39 @@ for (const side of ['front', 'back']) {
       const q = B.eolrbCaseProblem(c.id, center);
       if (!q.rr) continue;
       if (center === 'u') nrr++;
-      check(q.rr.q < q.optQ && q.rr.sols.every((a) => rrOk(q.colors, a) && qtmLen(a.split(' ')) === q.rr.q), `eolrb rr ${c.id} ${center}`);
+      check(q.rr.q < q.optQ && q.rr.sols.every((a) => rrOk(q.colors, a) && aq(a) === q.rr.q), `eolrb rr ${c.id} ${center}`);
     }
   }
-  check(nrr === 84, `eolrb rr cases ${nrr}`);
+  check(nrr === 99, `eolrb rr cases ${nrr}`);
   // r・R・F の手順: FB・SB も元どおりで同じ完成形。<M,U> と r・R だけの最短より短い
   let nrf = 0;
   for (const c of cases) {
     const q = B.eolrbCaseProblem(c.id, 'u');
     if (!q.rf) continue;
     nrf++;
-    check(q.rf.q < q.optQ && (!q.rr || q.rf.q < q.rr.q) && q.rf.sols.every((a) => rrOk(q.colors, a) && qtmLen(a.split(' ')) === q.rf.q && /F/.test(a)), `eolrb rf ${c.id}`);
+    check(q.rf.q < q.optQ && (!q.rr || q.rf.q < q.rr.q) && q.rf.sols.every((a) => rrOk(q.colors, a) && aq(a) === q.rf.q && /F/.test(a)), `eolrb rf ${c.id}`);
   }
-  check(nrf === 216, `eolrb rf cases ${nrf}`);
-  // r・R・f の手順(36 ケース): FB・SB・センターも元どおりで同じ完成形。r・R・F の最短より短い
+  check(nrf === 195, `eolrb rf cases ${nrf}`);
+  // r・R・f の手順(24 ケース): FB・SB・センターも元どおりで同じ完成形。r・R・F の最短より短い
   let nrw = 0;
   for (const c of cases) {
     const q = B.eolrbCaseProblem(c.id, 'u');
     if (!q.rw) continue;
     nrw++;
     const rfBest = Math.min(q.optQ, q.rr ? q.rr.q : 99, q.rf ? q.rf.q : 99);
-    check(q.rw.q < rfBest && q.rw.sols.every((a) => rrOk(q.colors, a) && C.isSolvedAt(C.applyAlg(q.colors, a.split(' ')), C.F2B_STICKERS) && qtmLen(a.split(' ')) === q.rw.q && /f/.test(a)), `eolrb rw ${c.id}`);
+    check(q.rw.q < rfBest && q.rw.sols.every((a) => rrOk(q.colors, a) && C.isSolvedAt(C.applyAlg(q.colors, unp(a).split(' ')), C.F2B_STICKERS) && aq(a) === q.rw.q && /f/.test(a)), `eolrb rw ${c.id}`);
   }
-  check(nrw === 36, `eolrb rw cases ${nrw}`);
+  check(nrw === 24, `eolrb rw cases ${nrw}`);
   // 練習の出題(AUF ありの形)でも、付いている r・R の手順で揃う
   let nrr2 = 0;
+  const rrIds = cases.filter((c) => B.eolrbCaseProblem(c.id, 'u').rr).map((c) => c.id);
   for (let i = 0; i < 300; i++) {
-    const g = B.genEolrb({ by: 'len', len: 13 });
+    const g = B.genEolrb({ by: 'cases', cases: rrIds });
     if (!g.rr) continue;
     nrr2++;
-    check(g.rr.sols.every((a) => rrOk(g.colors, a) && qtmLen(a.split(' ')) === g.rr.q) && g.rr.q < g.optQ, 'eolrb rr gen');
-    if (g.rf) check(g.rf.sols.every((a) => rrOk(g.colors, a) && qtmLen(a.split(' ')) === g.rf.q) && g.rf.q < g.rr.q, 'eolrb rf gen');
+    check(g.rr.sols.every((a) => rrOk(g.colors, a) && aq(a) === g.rr.q) && g.rr.q < g.optQ, 'eolrb rr gen');
+    if (g.rf) check(g.rf.sols.every((a) => rrOk(g.colors, a) && aq(a) === g.rf.q) && g.rf.q < g.rr.q, 'eolrb rf gen');
+    if (g.rw) check(g.rw.sols.every((a) => rrOk(g.colors, a) && aq(a) === g.rw.q), 'eolrb rw gen');
   }
   check(nrr2 > 0, 'eolrb rr gen some');
 }
