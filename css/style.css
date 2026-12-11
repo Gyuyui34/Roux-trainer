@@ -125,6 +125,8 @@ h2 { font-size: 16px; margin: 20px 0 8px; color: var(--sub); font-weight: 600; }
 .soltab tr.rr td.n { color: #c39bd3; }
 .soltab tr.rf td { background: rgba(52,152,219,.18); }
 .soltab tr.rf td.n { color: #7fb8e6; }
+.soltab tr.rw td { background: rgba(230,126,34,.18); }
+.soltab tr.rw td.n { color: #f0a868; }
 .scene.solved-view { max-height: 18vh; }
 .scene.anim-view { max-height: 30vh; }
 .feedback.sb .res { font-size: 17px; }
@@ -523,3 +525,5 @@ tr.total td { border-top: 1px solid var(--line); }
 .lrrbs .lrrb { margin: 0; }
 .lrrb.rf { border-color: rgba(52,152,219,.7); color: #7fb8e6; }
 .lrrb.rf.on { background: rgba(52,152,219,.85); color: #fff; }
+.lrrb.rw { border-color: rgba(230,126,34,.7); color: #f0a868; }
+.lrrb.rw.on { background: rgba(230,126,34,.9); color: #fff; }

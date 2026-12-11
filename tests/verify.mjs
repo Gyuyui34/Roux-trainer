@@ -407,6 +407,16 @@ for (const side of ['front', 'back']) {
     check(q.rf.q < q.optQ && (!q.rr || q.rf.q < q.rr.q) && q.rf.sols.every((a) => rrOk(q.colors, a) && qtmLen(a.split(' ')) === q.rf.q && /F/.test(a)), `eolrb rf ${c.id}`);
   }
   check(nrf === 216, `eolrb rf cases ${nrf}`);
+  // r・R・f の手順(36 ケース): FB・SB・センターも元どおりで同じ完成形。r・R・F の最短より短い
+  let nrw = 0;
+  for (const c of cases) {
+    const q = B.eolrbCaseProblem(c.id, 'u');
+    if (!q.rw) continue;
+    nrw++;
+    const rfBest = Math.min(q.optQ, q.rr ? q.rr.q : 99, q.rf ? q.rf.q : 99);
+    check(q.rw.q < rfBest && q.rw.sols.every((a) => rrOk(q.colors, a) && C.isSolvedAt(C.applyAlg(q.colors, a.split(' ')), C.F2B_STICKERS) && qtmLen(a.split(' ')) === q.rw.q && /f/.test(a)), `eolrb rw ${c.id}`);
+  }
+  check(nrw === 36, `eolrb rw cases ${nrw}`);
   // 練習の出題(AUF ありの形)でも、付いている r・R の手順で揃う
   let nrr2 = 0;
   for (let i = 0; i < 300; i++) {

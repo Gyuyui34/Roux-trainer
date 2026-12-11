@@ -1098,7 +1098,10 @@ function lseEoTable(p) {
   // r・R に加えて F も使うと、もっと短く揃う局面(ユーザー要望 2026-12-11)。FB も元どおりになる
   const rf = p.rf ? `<div class="soltitle">F も使うと${p.optQ - p.rf.q}手短くなります(FB・SB・コーナーも元どおり、最後の AUF はなくてよい)</div><table class="soltab">${p.rf.sols.map((alg, i) => `<tr class="rf" data-alg="${esc(alg)}">${i ? '' : `<th rowspan="${p.rf.sols.length}" class="sq">F 込み</th>`}
       <td class="n">◆${p.rf.q}手</td><td class="alg">${esc(u2p(alg))}</td></tr>`).join('')}</table>` : '';
-  return `<div class="soltitle">QSTM(90°ごとに1手、180°は2手)</div><table class="soltab">${rows}</table>${rr}${rf}`;
+  // r・R・f を使うと r・R・F よりも短い局面(ユーザー指定の 36 ケース、2026-12-11)。f は S 列も動かすので DL とセンターも元どおりになる
+  const rw = p.rw ? `<div class="soltitle">f も使うと${p.optQ - p.rw.q}手短くなります(FB・SB・コーナー・センターも元どおり、最後の AUF はなくてよい)</div><table class="soltab">${p.rw.sols.map((alg, i) => `<tr class="rw" data-alg="${esc(alg)}">${i ? '' : `<th rowspan="${p.rw.sols.length}" class="sq">f 込み</th>`}
+      <td class="n">◆${p.rw.q}手</td><td class="alg">${esc(u2p(alg))}</td></tr>`).join('')}</table>` : '';
+  return `<div class="soltitle">QSTM(90°ごとに1手、180°は2手)</div><table class="soltab">${rows}</table>${rr}${rf}${rw}`;
 }
 
 // SB の解答例: square ごとに短い順。最短の行を強調する
@@ -1929,8 +1932,8 @@ function bindEolrbLearnOpts(cfg, update) {
 const lrbLen = (c, center) => (center === 'd' ? c.lenD : c.lenU);
 const lrbTitle = (c) => `No.${c.no}`;
 // 一覧の代表の形(AUF なし)で r・R も使うと短くなるか
-// 別解の種類: rr = r・R も使う、rf = r・R・F も使う。一覧で切り替えている手順は learn.alt(Map: ケース番号 → 種類)
-const LRB_ALTS = [['rr', 'r・R'], ['rf', 'F 込み']];
+// 別解の種類: rr = r・R も使う、rf = r・R・F も使う、rw = r・R・f も使う。一覧で切り替えている手順は learn.alt(Map: ケース番号 → 種類)
+const LRB_ALTS = [['rr', 'r・R'], ['rf', 'F 込み'], ['rw', 'f 込み']];
 const lrbAltBtns = (c, center) => {
   const p = eolrbCaseProblem(c.id, center), on = learn.alt && learn.alt.get(c.id);
   const bs = LRB_ALTS.filter(([k]) => p[k]).map(([k, n]) => `<button class="lrrb ${k} ${on === k ? 'on' : ''}" data-m="${k}">${n}で ${p[k].q}手</button>`);

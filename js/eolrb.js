@@ -8,6 +8,7 @@ import { EDGE_POS, sortSols } from './lse.js';
 import { _internal as R, LR_BAD_COUNTS, fromColors as edgeState, badOf } from './eolr.js';
 import { EOLRB_RR } from './eolrbRR.js';
 import { EOLRB_F } from './eolrbF.js';
+import { EOLRB_FW } from './eolrbFw.js';
 
 const { stepR, decR, toColors, FULL, A_T, scrambleOf, CORNER_STK } = R;
 export const MOVES = ['U', "U'", 'M', "M'"];
@@ -112,6 +113,8 @@ const altOf = (T, y) => { const k = altKey(y), e = k && T[k]; return e ? { q: e[
 export const eolrbRR = (y) => altOf(EOLRB_RR, y);
 // r・R に加えて F も使うと、<M,U> と r・R だけの最短より短く揃う局面(2026-12-11)
 export const eolrbRF = (y) => altOf(EOLRB_F, y);
+// r・R・f を使うと r・R・F より短く揃う局面(ユーザー指定の 36 ケースだけ、2026-12-11)
+export const eolrbRW = (y) => altOf(EOLRB_FW, y);
 
 function problemOf(y) {
   const s = decR(y >> 2), a = y & 3;
@@ -128,6 +131,7 @@ function problemOf(y) {
     lseSols: solutions(y, 4),
     rr: eolrbRR(y), // r・R を使うともっと短い手順(解答の表に追加で出す)
     rf: eolrbRF(y), // r・R・F を使うと、さらに短い手順
+    rw: eolrbRW(y), // r・R・f を使うと、r・R・F よりさらに短い手順
     scramble: scrambleOf(y >> 2, a).join(' '),
     prompt: `EOLRbを最短で揃える手順を入力(QSTM ${d}手)`,
     caseKey: `QSTM${d}手`,
