@@ -321,7 +321,9 @@ export function importJson(text) {
   save();
 }
 
-export function resetAll() {
+// everywhere: 同期中なら、ほかの端末の記録もまとめて消す(消した時刻を同期で伝える)
+export function resetAll(everywhere = false) {
   data = emptyData();
+  if (everywhere) data.resetAt = Date.now();
   save();
 }

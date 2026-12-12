@@ -2771,7 +2771,13 @@ function renderSettings() {
     } catch (err) { toast(`復元できませんでした: ${err.message}`); }
   };
   $('#reset').onclick = () => {
-    askConfirm('すべての記録を消去しますか?', '練習の記録・自分の手順がすべて消え、元に戻せません。', '消去する', () => { S.resetAll(); toast('消去しました'); render(); });
+    const synced = Sync.status().on;
+    askConfirm('すべての記録を消去しますか?', `練習の記録・自分の手順がすべて消え、元に戻せません。${synced ? '同期している端末すべての記録も消えます(ほかの端末は次に開いたときに消えます)。' : ''}`, '消去する', () => {
+      S.resetAll(synced);
+      if (synced) Sync.syncNow();
+      toast('消去しました');
+      render();
+    });
   };
   if (navigator.storage && navigator.storage.persisted) {
     navigator.storage.persisted().then((p) => { const el = $('#persist'); if (el) el.textContent = p ? '(保存は保護されています)' : ''; });

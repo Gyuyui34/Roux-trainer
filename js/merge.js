@@ -130,6 +130,10 @@ function streak(days, l = {}, r = {}, addDays, todayKey) {
 // dailyGoal: その日の合計がノルマに届いていれば達成扱いにする
 export function merge(base, local, remote, { addDays, dailyGoal = 20 } = {}) {
   const b = base || {}, l = local || {}, r = remote || {};
+  // どこかの端末で「すべての記録を消去」した: 消したあとの記録だけを残す
+  const tl = l.resetAt || 0, tr = r.resetAt || 0, tb = b.resetAt || 0;
+  if (remote && tl > tr && tl > tb) return { ...l };
+  if (local && tr > tl) return { ...r };
   const out = { ...value(b, l, r) };
   out.version = 1;
   out.createdAt = Math.min(l.createdAt || Infinity, r.createdAt || Infinity, Date.now());
