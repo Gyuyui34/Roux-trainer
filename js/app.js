@@ -1811,13 +1811,12 @@ function renderLearnDetail() {
     app.querySelectorAll('.soltab tr[data-alg]').forEach((tr) => tr.classList.toggle('playing', tr.dataset.alg === alg));
     const pl = new Player(view, { label }).load(p.colors, p.highlight, alg);
     learnPlayers.push(pl);
-    view.onTap = (side) => pl.tap(side);
-    pl.start();
+    detailPlay(pl, view);
   };
   app.querySelectorAll('.soltab tr[data-alg]').forEach((tr) => { tr.onclick = () => play(tr.dataset.alg); });
   play(app.querySelector('.soltab tr[data-alg]').dataset.alg);
   const go = (d) => { learn.detail = idx + d; renderLearnDetail(); window.scrollTo(0, 0); };
-  app.querySelector('#lback').onclick = () => { learn.page = Math.floor(idx / LEARN_PER); learn.detail = null; render(); };
+  app.querySelector('#lback').onclick = () => { learn.page = Math.floor(idx / LEARN_PER); learn.detail = null; learn.detailStop = undefined; render(); };
   app.querySelector('#showd').onclick = () => { setShowD(!!S.get().settings.hideD); renderLearnDetail(); };
   const sbBtn = app.querySelector('#showback');
   if (sbBtn) sbBtn.onclick = () => { S.updateSettings({ showBack: S.get().settings.showBack === false }); renderLearnDetail(); };
@@ -1877,10 +1876,9 @@ function renderCmllDetail() {
   sceneEl.appendChild(label);
   const pl = new Player(view, { label }).load(cmllStart(alg), null, alg);
   learnPlayers.push(pl);
-  view.onTap = (side) => pl.tap(side);
-  pl.start();
+  detailPlay(pl, view);
   const go = (d) => { learn.detail = idx + d; render(); };
-  app.querySelector('#lback').onclick = () => { learn.detail = null; render(); };
+  app.querySelector('#lback').onclick = () => { learn.detail = null; learn.detailStop = undefined; render(); };
   app.querySelector('#lprev').onclick = () => go(-1);
   app.querySelector('#lnext').onclick = () => go(1);
 }
@@ -2072,8 +2070,7 @@ function renderEolrbDetail() {
     app.querySelectorAll('.soltab tr[data-alg]').forEach((tr) => tr.classList.toggle('playing', tr.dataset.alg === alg));
     const pl = new Player(view, { label }).load(p.colors, p.highlight, alg);
     learnPlayers.push(pl);
-    view.onTap = (side) => pl.tap(side);
-    pl.start();
+    detailPlay(pl, view);
   };
   // 表の手順をタップすると、その手順を一覧に表示する手順にする(次回以降も、ユーザー要望 2026-12-12)
   app.querySelectorAll('.soltab tr[data-alg]').forEach((tr) => { tr.onclick = () => { S.setEolrbPick(c.id, tr.dataset.k, tr.dataset.alg); play(tr.dataset.alg); }; });
@@ -2082,7 +2079,7 @@ function renderEolrbDetail() {
   const go = (d) => { learn.detail = idx + d; render(); window.scrollTo(0, 0); };
   app.querySelectorAll('[data-c]').forEach((b) => { b.onclick = () => { learn.center = b.dataset.c; render(); }; });
   app.querySelector('#lmem').onclick = () => { S.setEolrbMem(c.id, !mem[c.id]); render(); };
-  app.querySelector('#lback').onclick = () => { learn.page = Math.floor(idx / LEARN_PER); learn.detail = null; learn.center = null; render(); };
+  app.querySelector('#lback').onclick = () => { learn.page = Math.floor(idx / LEARN_PER); learn.detail = null; learn.detailStop = undefined; learn.center = null; render(); };
   app.querySelector('#lprev').onclick = () => go(-1);
   app.querySelector('#lnext').onclick = () => go(1);
   const practice = (ids) => { stopLearnPlayers(); startQuiz('practice', { ...cfg, menu: 'eolrb', lrbCases: ids }); };
@@ -2268,13 +2265,12 @@ function renderAfterDetail() {
   sceneEl.appendChild(label);
   const pl = new Player(view, { label }).load(x.before, null, full);
   learnPlayers.push(pl);
-  view.onTap = (side) => pl.tap(side);
-  pl.start();
+  detailPlay(pl, view);
   const go = (d) => { learn.detail = idx + d; render(); window.scrollTo(0, 0); };
   app.querySelector('#alemph').onclick = () => { S.updateSettings({ hideEmph: !S.get().settings.hideEmph }); render(); };
   bindAfterTargetChips();
   app.querySelector('#lmem').onclick = () => { S.setAfterMem(id, !mem[id]); render(); };
-  app.querySelector('#lback').onclick = () => { learn.page = Math.floor(idx / LEARN_PER); learn.detail = null; render(); };
+  app.querySelector('#lback').onclick = () => { learn.page = Math.floor(idx / LEARN_PER); learn.detail = null; learn.detailStop = undefined; render(); };
   app.querySelector('#lprev').onclick = () => go(-1);
   app.querySelector('#lnext').onclick = () => go(1);
   // 練習: 手順の前の AUF が「なし」なら AUF なし、それ以外は AUF ランダム(その前 AUF だけ)。答える色は学習で選んだ色
@@ -2468,8 +2464,7 @@ function refreshSearch() {
     res.querySelectorAll('.soltab tr[data-alg]').forEach((tr) => tr.classList.toggle('playing', tr.dataset.alg === alg));
     const pl = new Player(av, { label }).load(p.colors, p.highlight, alg);
     learnPlayers.push(pl);
-    av.onTap = (side) => pl.tap(side);
-    pl.start();
+    detailPlay(pl, av);
   };
   res.querySelectorAll('.soltab tr[data-alg]').forEach((tr) => { tr.onclick = () => play(tr.dataset.alg); });
   play(res.querySelector('.soltab tr[data-alg]').dataset.alg);
@@ -2869,12 +2864,20 @@ function pickRowKey(dir) {
   if (tr !== rows[cur]) { tr.click(); tr.scrollIntoView({ block: 'nearest' }); }
   return true;
 }
+// 学習の詳細のアニメ: 一覧で全て停止にしていたら停止(最初の盤面)で開く。詳細で止めた/再生した状態は手順を切り替えても続く(ユーザー指定 2026-12-12)
+// learn.detailStop: 詳細での状態(一覧に戻ると消える)。なければ一覧の learn.paused に合わせる
+function detailPlay(pl, view) {
+  view.onTap = (side) => { pl.tap(side); learn.detailStop = pl.paused; };
+  if (learn.detailStop ?? !!learn.paused) pl.rewind();
+  else pl.start();
+}
 // 学習: スペースでアニメの再生/停止(キューブのタップと同じ、停止・再生とも最初の盤面から)。一覧では『全て停止/全て再生』
 function togglePlayKey() {
   const all = app.querySelector('#lplay');
   if (all) return pressClick(all);
   if (!learnPlayers.length) return false;
   learnPlayers.forEach((pl) => pl.tap(0));
+  learn.detailStop = learnPlayers[0].paused;
   return true;
 }
 function quizKey(e, k, enter) {
