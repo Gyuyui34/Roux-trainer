@@ -1716,22 +1716,6 @@ function newLearnView(host, scale) {
   return view;
 }
 
-// 覚えた印: 「覚えた」「覚えてない」の 2 つのボタンで選ぶ(ユーザー指定 2026-12-12)。印がなければ「覚えてない」
-const memBtns = (id, on, big = false) => `<span class="lmembs${big ? ' big' : ''}" data-id="${esc(String(id))}"><button class="lmemb yes ${on ? 'on' : ''}" data-v="1">${on ? '✓ ' : ''}覚えた</button><button class="lmemb no ${on ? '' : 'on'}" data-v="0">覚えてない</button></span>`;
-function bindMemBtns(set) {
-  app.querySelectorAll('.lmembs').forEach((g) => {
-    g.onclick = (e) => {
-      e.stopPropagation();
-      const b = e.target.closest('[data-v]');
-      if (!b) return;
-      const on = b.dataset.v === '1';
-      set(g.dataset.id, on);
-      const [y, n] = g.querySelectorAll('.lmemb');
-      y.classList.toggle('on', on); n.classList.toggle('on', !on);
-      y.textContent = on ? '✓ 覚えた' : '覚えた';
-    };
-  });
-}
 function renderLearn() {
   stopLearnPlayers();
   const { cfg, list } = learn;
@@ -1986,12 +1970,20 @@ function renderEolrbLearn() {
     <div class="dbar"><button class="chip dchip" id="lplay">${learn.paused ? '▶ 全て再生' : '⏸ 全て停止'}</button></div>
     ${list.length ? '' : '<div class="card sub">条件に合うケースがありません。</div>'}
     ${pager('pgtop')}
-    <div class="lgrid">${items.map((c, i) => `<div class="lcell" data-i="${i}"><div class="lno"><span>${lrbTitle(c)} ・ ${lrbLen(c, center)}手</span>${memBtns(c.id, mem[c.id])}</div><div class="lscene"></div><div class="lcap"></div>${lrbAltBtns(c, center)}</div>`).join('')}</div>
+    <div class="lgrid">${items.map((c, i) => `<div class="lcell" data-i="${i}"><div class="lno"><span>${lrbTitle(c)} ・ ${lrbLen(c, center)}手</span><button class="lmemb ${mem[c.id] ? 'on' : ''}" data-id="${c.id}">${mem[c.id] ? '✓ 覚えた' : '覚えた?'}</button></div><div class="lscene"></div><div class="lcap"></div>${lrbAltBtns(c, center)}</div>`).join('')}</div>
     ${pager('pgbot')}
     <div class="sub" style="text-align:center;margin-top:6px">キューブをタップすると詳しく見られます。</div>`;
   app.querySelector('#lclose').onclick = () => { closeLearnState(); render(); };
   // 一覧でも覚えた印を付け外しできる(ユーザー要望 2026-12-10)。画面は作り直さずボタンだけ変える
-  bindMemBtns((id, on) => S.setEolrbMem(Number(id), on));
+  app.querySelectorAll('.lmemb').forEach((btn) => {
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      const id = Number(btn.dataset.id), on = !S.eolrbMem()[id];
+      S.setEolrbMem(id, on);
+      btn.classList.toggle('on', on);
+      btn.textContent = on ? '✓ 覚えた' : '覚えた?';
+    };
+  });
   app.querySelectorAll('.pager').forEach((el) => {
     el.onclick = (e) => { const b = e.target.closest('[data-pg]'); if (b) { learn.page += Number(b.dataset.pg); renderEolrbLearn(); window.scrollTo(0, 0); } };
   });
@@ -2061,7 +2053,7 @@ function renderEolrbDetail() {
     <div id="lscene" class="scene anim-view"></div>
     <div class="pager"><button id="lprev" ${idx ? '' : 'disabled'}>‹ 前のケース</button><button id="lnext" ${idx < list.length - 1 ? '' : 'disabled'}>次のケース ›</button></div>
     </div><div class="wside">
-    ${memBtns(c.id, mem[c.id], true)}
+    <button class="btn ${mem[c.id] ? 'primary' : ''}" id="lmem" style="margin:0 0 12px;padding:11px;font-size:15px">${mem[c.id] ? '✓ 覚えた(タップで外す)' : '覚えた印を付ける'}</button>
     <div class="feedback">${lseEoTable(p)}<div class="animhint">キューブをタップで停止/再生(どちらも最初の局面から)、右の余白で1手進む、左の余白で1手戻る。表の手順をタップするとその手順を再生し、一覧にもその手順を表示します(次回以降も)。キーボードの上下キーでも選べます(スペースで停止/再生)</div></div>
     <button class="btn primary" id="lpractice" style="margin-top:12px">このケースを練習<small>手順入力で、このケースだけをくり返し出題します(AUFとセンターU/Dはランダム)</small></button>
     <button class="btn" id="lpracmem" style="margin-top:8px" ${memIds.length ? '' : 'disabled'}>覚えたケースを練習<small>${memIds.length ? `覚えた${memIds.length}ケースからランダムに出題します` : 'まだ覚えたケースがありません'}</small></button>
@@ -2086,7 +2078,7 @@ function renderEolrbDetail() {
   play(lrbAltAlg(p, c.id));
   const go = (d) => { learn.detail = idx + d; render(); window.scrollTo(0, 0); };
   app.querySelectorAll('[data-c]').forEach((b) => { b.onclick = () => { learn.center = b.dataset.c; render(); }; });
-  bindMemBtns((id, on) => { S.setEolrbMem(Number(id), on); render(); }); // 「覚えたケースを練習」の数も変わるので作り直す
+  app.querySelector('#lmem').onclick = () => { S.setEolrbMem(c.id, !mem[c.id]); render(); };
   app.querySelector('#lback').onclick = () => { learn.page = Math.floor(idx / LEARN_PER); learn.detail = null; learn.detailStop = undefined; learn.center = null; render(); };
   app.querySelector('#lprev').onclick = () => go(-1);
   app.querySelector('#lnext').onclick = () => go(1);
@@ -2212,13 +2204,21 @@ function renderAfterLearn() {
     <div class="dbar">${afterTargetChips(cfg)}<button class="chip dchip ${emphOn ? 'on' : ''}" id="alemph">強調</button></div>
     ${list.length ? '' : '<div class="card sub">条件に合うケースがありません。</div>'}
     ${pager('pgtop')}
-    <div class="lgrid algrid">${items.map((it, i) => { const id = afterMemId(it.c, it.auf); return `<div class="lcell" data-i="${i}"><div class="lno"><span>${esc(it.c.name)}</span>${memBtns(id, mem[id])}</div>${afterPairHtml()}<div class="lcap alcap">${esc(xs[i].text)}</div></div>`; }).join('')}</div>
+    <div class="lgrid algrid">${items.map((it, i) => { const id = afterMemId(it.c, it.auf); return `<div class="lcell" data-i="${i}"><div class="lno"><span>${esc(it.c.name)}</span><button class="lmemb ${mem[id] ? 'on' : ''}" data-id="${esc(id)}">${mem[id] ? '✓ 覚えた' : '覚えた?'}</button></div>${afterPairHtml()}<div class="lcap alcap">${esc(xs[i].text)}</div></div>`; }).join('')}</div>
     ${pager('pgbot')}
     <div class="sub" style="text-align:center;margin-top:6px">ケースをタップすると詳しく見られます。キューブはドラッグで向きを変えられます。</div>`;
   app.querySelector('#lclose').onclick = () => { closeLearnState(); render(); };
   app.querySelector('#alemph').onclick = () => { S.updateSettings({ hideEmph: !S.get().settings.hideEmph }); render(); };
   bindAfterTargetChips();
-  bindMemBtns((id, on) => S.setAfterMem(id, on));
+  app.querySelectorAll('.lmemb').forEach((btn) => {
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      const id = btn.dataset.id, on = !S.afterMem()[id];
+      S.setAfterMem(id, on);
+      btn.classList.toggle('on', on);
+      btn.textContent = on ? '✓ 覚えた' : '覚えた?';
+    };
+  });
   app.querySelectorAll('.pager').forEach((el) => {
     el.onclick = (e) => { const b = e.target.closest('[data-pg]'); if (b) { learn.page += Number(b.dataset.pg); renderAfterLearn(); window.scrollTo(0, 0); } };
   });
@@ -2251,7 +2251,7 @@ function renderAfterDetail() {
     <div class="pager"><button id="lprev" ${idx ? '' : 'disabled'}>‹ 前のケース</button><button id="lnext" ${idx < list.length - 1 ? '' : 'disabled'}>次のケース ›</button></div>
     </div><div class="wside">
     <div class="card"><div class="row" style="gap:10px">${caseDiagram(it.c)}<div style="min-width:0"><b>${esc(x.text)}</b><div class="sub">${esc(x.sub)}${o.pre ? ` ・ 手順の前に ${esc(o.pre)}` : ''}</div><div class="mono algtext">${esc(full)}</div></div></div></div>
-    ${memBtns(id, mem[id], true)}
+    <button class="btn ${mem[id] ? 'primary' : ''}" id="lmem" style="margin:12px 0;padding:11px;font-size:15px">${mem[id] ? '✓ 覚えた(タップで外す)' : '覚えた印を付ける'}</button>
     <div id="lscene" class="scene anim-view"></div>
     <div class="animhint">回す前から手順を回すアニメーションです。キューブをタップで停止/再生(どちらも最初の局面から)、右の余白で1手進む、左の余白で1手戻る</div>
     <button class="btn primary" id="lpractice" style="margin-top:12px">このケースを練習<small>CMLL後のAUFで、このケースだけをくり返し出題します</small></button>
@@ -2269,7 +2269,7 @@ function renderAfterDetail() {
   const go = (d) => { learn.detail = idx + d; render(); window.scrollTo(0, 0); };
   app.querySelector('#alemph').onclick = () => { S.updateSettings({ hideEmph: !S.get().settings.hideEmph }); render(); };
   bindAfterTargetChips();
-  bindMemBtns((k, on) => { S.setAfterMem(k, on); render(); });
+  app.querySelector('#lmem').onclick = () => { S.setAfterMem(id, !mem[id]); render(); };
   app.querySelector('#lback').onclick = () => { learn.page = Math.floor(idx / LEARN_PER); learn.detail = null; learn.detailStop = undefined; render(); };
   app.querySelector('#lprev').onclick = () => go(-1);
   app.querySelector('#lnext').onclick = () => go(1);
