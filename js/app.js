@@ -1,5 +1,6 @@
 import * as S from './store.js';
 import * as FX from './fx.js';
+import * as Sync from './sync.js';
 import { generate, AFTER_TARGETS, ulurStickers, ulurLabels, DRILLS, CMLL_CASES, cmllDone, identifyCmll, solvesCase, solvesSquare, mergeMoves, qtmLen, DR_POSITIONS, DR_ORIS, CORNER_POSITIONS, CO_ORIS, sbPieceCount, sbCatalog, sbCaseProblem, sbHintNext, sbSearch, sbPlaceSpots, slotOf, SEARCH_PIECES, LSE_POS, eoAction, eoApply, eoActionKey, cmllAfterCase, centerOf } from './drills.js';
 import { CMLL_SETS } from './cmll.js';
 import { CubeView, ORIENTATIONS, COLOR_JA, COLOR_HEX, schemeFor } from './view3d.js';
@@ -2734,6 +2735,8 @@ function renderSettings() {
     </div>
     <h2>CMLL 手順表</h2>
     <div class="card"><button class="setlink" id="openalgs"><span>両手・片手の手順を見る・編集する<small class="sub" style="display:block">出題とアニメーションに使う手順です。貼り替えると自動で確かめます</small></span><span class="sub">›</span></button></div>
+    <h2>端末間の同期</h2>
+    <div class="card" id="synccard">${syncCardHtml()}</div>
     <h2>データ</h2>
     <div class="card">
       <div class="sub" style="margin-bottom:10px">記録はこの端末のブラウザ内に保存されます。iPhoneでは長期間開かないと消えることがあるので、ときどきバックアップしてください。<span id="persist"></span></div>
@@ -2754,6 +2757,7 @@ function renderSettings() {
   $('#sound').onchange = (e) => { S.updateSettings({ sound: e.target.checked }); FX.setSound(e.target.checked); };
   $('#showd').onchange = (e) => setShowD(e.target.checked);
   $('#autonext').onchange = (e) => S.updateSettings({ autoNext: e.target.checked });
+  bindSyncCard();
   $('#export').onclick = exportData;
   $('#openalgs').onclick = () => { settingsPage = 'algs'; render(); };
   $('#import').onclick = () => $('#file').click();
@@ -2773,6 +2777,65 @@ function renderSettings() {
     navigator.storage.persisted().then((p) => { const el = $('#persist'); if (el) el.textContent = p ? '(保存は保護されています)' : ''; });
   }
 }
+
+// ---------- 端末間の同期(GitHub Gist) ----------
+const TOKEN_URL = 'https://github.com/settings/tokens/new?scopes=gist&description=Roux%20Trainer%20sync';
+function syncTime(t) {
+  if (!t) return 'まだ';
+  const d = new Date(t);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${S.dayKey(d) === S.dayKey() ? '今日' : `${d.getMonth() + 1}/${d.getDate()}`} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+function syncCardHtml() {
+  const st = Sync.status();
+  if (!st.on) {
+    return `<div class="sub" style="margin-bottom:10px">スマホとパソコンなど、複数の端末の記録を自動でまとめます。GitHub の非公開の Gist に記録を置き、各端末が開いたときと練習のあとに統合します(上書きではなく、両方の記録を合わせます)。</div>
+      <ol class="sub" style="margin:0 0 10px;padding-left:1.3em;line-height:1.6">
+        <li><a href="${TOKEN_URL}" target="_blank" rel="noopener" style="color:var(--accent)">GitHub のトークン作成ページ</a>を開き、「gist」だけにチェックが入った状態で、期限(Expiration)を選んで「Generate token」</li>
+        <li>表示された ghp_ で始まる文字列をコピーして下に貼り付け、「同期を始める」</li>
+        <li>ほかの端末でも同じトークンを貼り付ける</li>
+      </ol>
+      <input id="synctoken" type="password" autocomplete="off" placeholder="ghp_..." style="width:100%;box-sizing:border-box;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px">
+      <button class="btn" id="syncstart">同期を始める</button>
+      <div class="sub" id="syncmsg" style="margin-top:6px"></div>`;
+  }
+  const err = st.error ? `<div style="color:var(--ng);margin-top:6px">同期できませんでした: ${esc(st.error)}</div>` : '';
+  return `<div class="sub" id="syncstat">GitHub(${esc(st.login || '')})と同期中 ・ 最終同期: ${st.busy ? '同期しています…' : syncTime(st.last)}${err}</div>
+    <button class="btn" id="syncnow" style="margin-top:10px">今すぐ同期</button>
+    <button class="btn" id="syncstop">同期をやめる</button>`;
+}
+function bindSyncCard() {
+  const card = app.querySelector('#synccard');
+  if (!card) return;
+  const q = (id) => card.querySelector(id);
+  if (q('#syncstart')) {
+    q('#syncstart').onclick = async () => {
+      const token = q('#synctoken').value.trim();
+      if (!token) { toast('トークンを貼り付けてください'); return; }
+      q('#syncstart').disabled = true;
+      q('#syncmsg').textContent = 'つないでいます…';
+      try {
+        const ok = await Sync.connect(token);
+        toast(ok ? '同期しました' : '同期できませんでした');
+      } catch (err) {
+        toast(`つなげませんでした: ${err.message}`);
+      }
+      if (tab === 'settings' && !quiz && !learn) renderSettings();
+    };
+  }
+  if (q('#syncnow')) q('#syncnow').onclick = async () => { toast((await Sync.syncNow()) ? '同期しました' : '同期できませんでした'); };
+  if (q('#syncstop')) {
+    q('#syncstop').onclick = () => askConfirm('同期をやめますか?', 'この端末の記録はそのまま残ります。GitHub の Gist は消さないので、あとでまた同じトークンでつなげます。', 'やめる', () => { Sync.disconnect(); renderSettings(); });
+  }
+}
+Sync.onChange((kind) => {
+  if (quiz || learn) return;
+  if (kind === 'data') { render(); return; }
+  if (tab === 'settings' && settingsPage !== 'algs' && Sync.status().on) {
+    const card = app.querySelector('#synccard');
+    if (card && card.querySelector('#syncstat')) { card.innerHTML = syncCardHtml(); bindSyncCard(); }
+  }
+});
 
 async function exportData() {
   const name = `roux-trainer-backup-${S.dayKey()}.json`;
@@ -2815,6 +2878,7 @@ matchMedia('(min-width: 900px) and (min-height: 560px)').addEventListener('chang
 
 render();
 S.openToday(); // 日付の記録だけ(すっきり版ではログインボーナスを出さない)
+Sync.start();
 
 // ===== キーボード操作(パソコン向け) =====
 // ボタンを押したのと同じ処理を呼ぶ(押した瞬間に入力するボタンは pointerdown を送る)

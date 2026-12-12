@@ -49,7 +49,18 @@ function load() {
   return emptyData();
 }
 
+// 保存のたびに呼ぶ(端末間の同期で使う)
+let saveHook = null;
+export const onSave = (f) => { saveHook = f; };
+
 export function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { /* 容量超過など */ }
+  if (saveHook) saveHook();
+}
+
+// 同期で統合した記録に入れ替える(保存フックは呼ばない)
+export function replaceData(d) {
+  data = { ...emptyData(), ...d, settings: { ...DEFAULT_SETTINGS, ...d.settings } };
   try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { /* 容量超過など */ }
 }
 

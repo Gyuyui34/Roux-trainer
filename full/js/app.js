@@ -1,5 +1,6 @@
 import * as S from './store.js';
 import * as FX from './fx.js';
+import * as Sync from './sync.js';
 import { generate, AFTER_TARGETS, ulurStickers, ulurLabels, DRILLS, CMLL_CASES, cmllDone, identifyCmll, solvesCase, solvesSquare, mergeMoves, qtmLen, DR_POSITIONS, DR_ORIS, CORNER_POSITIONS, CO_ORIS, sbPieceCount, sbCatalog, sbCaseProblem, sbHintNext, sbSearch, sbPlaceSpots, slotOf, SEARCH_PIECES, LSE_POS, eoAction, eoApply, eoActionKey } from './drills.js';
 import { CMLL_SETS } from './cmll.js';
 import { CubeView, ORIENTATIONS, COLOR_JA, COLOR_HEX, schemeFor } from './view3d.js';
@@ -2444,6 +2445,9 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
 matchMedia('(min-width: 900px) and (min-height: 560px)').addEventListener('change', () => { if (!quiz && tab === 'home' && !learn) render(); });
 
 render();
+// 端末間の同期(設定はすっきり版の設定タブで行う。つないであれば全機能版でも自動で同期する)
+Sync.onChange((kind) => { if (kind === 'data' && !quiz && !learn) render(); });
+Sync.start();
 if (S.openToday()) {
   const streak = S.streakNow();
   const t = S.today();
