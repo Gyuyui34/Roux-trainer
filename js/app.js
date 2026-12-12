@@ -2056,7 +2056,7 @@ function renderEolrbDetail() {
     <div class="pager"><button id="lprev" ${idx ? '' : 'disabled'}>‹ 前のケース</button><button id="lnext" ${idx < list.length - 1 ? '' : 'disabled'}>次のケース ›</button></div>
     </div><div class="wside">
     <button class="btn ${mem[c.id] ? 'primary' : ''}" id="lmem" style="margin:0 0 12px;padding:11px;font-size:15px">${mem[c.id] ? '✓ 覚えた(タップで外す)' : '覚えた印を付ける'}</button>
-    <div class="feedback">${lseEoTable(p)}<div class="animhint">キューブをタップで停止/再生(どちらも最初の局面から)、右の余白で1手進む、左の余白で1手戻る。表の手順をタップするとその手順を再生し、一覧にもその手順を表示します(次回以降も)</div></div>
+    <div class="feedback">${lseEoTable(p)}<div class="animhint">キューブをタップで停止/再生(どちらも最初の局面から)、右の余白で1手進む、左の余白で1手戻る。表の手順をタップするとその手順を再生し、一覧にもその手順を表示します(次回以降も)。キーボードの上下キーでも選べます</div></div>
     <button class="btn primary" id="lpractice" style="margin-top:12px">このケースを練習<small>手順入力で、このケースだけをくり返し出題します(AUFとセンターU/Dはランダム)</small></button>
     <button class="btn" id="lpracmem" style="margin-top:8px" ${memIds.length ? '' : 'disabled'}>覚えたケースを練習<small>${memIds.length ? `覚えた${memIds.length}ケースからランダムに出題します` : 'まだ覚えたケースがありません'}</small></button>
     </div></div>`;
@@ -2853,10 +2853,20 @@ document.addEventListener('keydown', (e) => {
     if (k === 'Escape') done = pressClick(app.querySelector('#lback, #lclose, #sclose'));
     else if (k === 'ArrowLeft') done = pressClick(app.querySelector('#lprev, .pager [data-pg="-1"]'));
     else if (k === 'ArrowRight') done = pressClick(app.querySelector('#lnext, .pager [data-pg="1"]'));
+    else if (k === 'ArrowUp' || k === 'ArrowDown') done = pickRowKey(k === 'ArrowDown' ? 1 : -1);
   }
   if (done) e.preventDefault();
   else if (k === ' ' && document.body.classList.contains('quiz-mode')) e.preventDefault();
 });
+// 学習の詳細画面: 上下キーで解答の表の行(再生する手順)を選ぶ。タップと同じ(EOLRb は一覧の表示にもなる、ユーザー要望 2026-12-12)
+function pickRowKey(dir) {
+  const rows = [...app.querySelectorAll('.soltab tr[data-alg]')];
+  if (!rows.length) return false;
+  const cur = rows.findIndex((tr) => tr.classList.contains('playing'));
+  const tr = rows[cur < 0 ? 0 : Math.min(rows.length - 1, Math.max(0, cur + dir))];
+  if (tr !== rows[cur]) { tr.click(); tr.scrollIntoView({ block: 'nearest' }); }
+  return true;
+}
 function quizKey(e, k, enter) {
   const q = (sel) => app.querySelector(sel);
   if (k === 'Escape') return pressClick(q('#quit'));
