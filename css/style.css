@@ -527,3 +527,11 @@ tr.total td { border-top: 1px solid var(--line); }
 .lrrb.rf.on { background: rgba(52,152,219,.85); color: #fff; }
 .lrrb.rw { border-color: rgba(230,126,34,.7); color: #f0a868; }
 .lrrb.rw.on { background: rgba(230,126,34,.9); color: #fff; }
+/* 覚えた / 覚えてない(ユーザー指定 2026-12-12) */
+.lno:has(.lmembs) { flex-wrap: wrap; }
+.lno:has(.lmembs) > span { white-space: nowrap; }
+.lmembs { display: flex; gap: 4px; width: 100%; }
+.lmembs .lmemb { flex: 1; padding: 4px 6px; font-size: 12px; }
+.lmemb.no.on { background: var(--panel2); border-color: var(--sub); color: var(--text); }
+.lmembs.big { display: flex; gap: 8px; margin: 0 0 12px; }
+.lmembs.big .lmemb { flex: 1; padding: 10px; font-size: 15px; border-radius: 12px; }
