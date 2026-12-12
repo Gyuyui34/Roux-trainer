@@ -2743,6 +2743,7 @@ function renderSettings() {
       <button class="btn" id="export">バックアップを書き出す</button>
       <button class="btn" id="import">バックアップから復元</button>
       <input type="file" id="file" accept="application/json,.json" hidden>
+${undoHtml()}
       <button class="btn" id="reset" style="color:var(--ng)">すべての記録を消去</button>
     </div>
     <div class="sub" style="text-align:center">Roux Trainer v2(すっきり版) ・ <a href="full/" style="color:var(--sub)">全機能版を開く</a></div>`;
@@ -2765,14 +2766,25 @@ function renderSettings() {
     const f = e.target.files[0];
     if (!f) return;
     try {
-      S.importJson(await f.text());
-      toast('復元しました');
+      const synced = Sync.status().on;
+      S.importJson(await f.text(), synced);
+      if (synced) Sync.syncNow();
+      toast(synced ? '復元しました(同期している端末すべてに反映します)' : '復元しました');
       render();
     } catch (err) { toast(`復元できませんでした: ${err.message}`); }
   };
+  if ($('#undo')) {
+    $('#undo').onclick = () => {
+      const u = S.undoInfo();
+      const synced = Sync.status().on;
+      askConfirm(u.kind === 'reset' ? '消去を取り消しますか?' : '復元を取り消しますか?',
+        `${u.kind === 'reset' ? '消去する前の記録に戻します。消去のあとに練習した分は足し合わせて残します。' : '復元する前の記録に戻します。'}${synced ? '同期している端末すべてに反映します。' : ''}`,
+        '取り消す', () => { S.undo(synced); if (synced) Sync.syncNow(); toast('取り消しました'); render(); });
+    };
+  }
   $('#reset').onclick = () => {
     const synced = Sync.status().on;
-    askConfirm('すべての記録を消去しますか?', `練習の記録・自分の手順がすべて消え、元に戻せません。${synced ? '同期している端末すべての記録も消えます(ほかの端末は次に開いたときに消えます)。' : ''}`, '消去する', () => {
+    askConfirm('すべての記録を消去しますか?', `練習の記録・自分の手順がすべて消えます(この端末の設定画面の「消去を取り消す」で戻せます)。${synced ? '同期している端末すべての記録も消えます(ほかの端末は次に開いたときに消えます)。' : ''}`, '消去する', () => {
       S.resetAll(synced);
       if (synced) Sync.syncNow();
       toast('消去しました');
@@ -2842,6 +2854,15 @@ Sync.onChange((kind) => {
     if (card && card.querySelector('#syncstat')) { card.innerHTML = syncCardHtml(); bindSyncCard(); }
   }
 });
+
+// 消去・復元の取り消しボタン(この端末で消去・復元したときだけ)
+function undoHtml() {
+  const u = S.undoInfo();
+  if (!u) return '';
+  const d = new Date(u.at);
+  const p = (n) => String(n).padStart(2, '0');
+  return `<button class="btn" id="undo">${u.kind === 'reset' ? '消去' : '復元'}を取り消す<small class="sub" style="display:block">${d.getMonth() + 1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())} の${u.kind === 'reset' ? '消去' : '復元'}の前に戻します</small></button>`;
+}
 
 async function exportData() {
   const name = `roux-trainer-backup-${S.dayKey()}.json`;

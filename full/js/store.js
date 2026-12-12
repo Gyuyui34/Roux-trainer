@@ -1,4 +1,5 @@
 // 記録・連続日数・XP の保存(localStorage)
+import { merge } from './merge.js';
 const KEY = 'rouxTrainer.v1';
 
 export const DEFAULT_SETTINGS = {
@@ -314,15 +315,46 @@ export function exportJson() {
   return JSON.stringify(data, null, 1);
 }
 
-export function importJson(text) {
+// everywhere: 同期中なら、ほかの端末の記録もこの内容に置き換える
+export function importJson(text, everywhere = false) {
   const d = JSON.parse(text);
   if (!d || d.version !== 1 || typeof d.days !== 'object') throw new Error('形式が違います');
+  keepUndo('restore');
   data = { ...emptyData(), ...d, settings: { ...DEFAULT_SETTINGS, ...d.settings } };
+  delete data.resetAt;
+  if (everywhere) data.resetAt = Date.now();
+  save();
+}
+
+// ---------- 消去・復元の取り消し ----------
+// 消去・復元する直前の記録をこの端末に控えておく(同期しない)
+const UNDO_KEY = 'rouxTrainer.undo';
+function keepUndo(kind) {
+  try { localStorage.setItem(UNDO_KEY, JSON.stringify({ kind, at: Date.now(), data })); } catch (e) { /* 容量超過など */ }
+}
+// { kind: 'reset'|'restore', at } または null
+export function undoInfo() {
+  try { const u = JSON.parse(localStorage.getItem(UNDO_KEY)); return u ? { kind: u.kind, at: u.at } : null; } catch (e) { return null; }
+}
+export function dropUndo() { localStorage.removeItem(UNDO_KEY); }
+// 控えに戻す。消去・復元のあとに練習した分は足し合わせて残す
+export function undo(everywhere = false) {
+  const u = JSON.parse(localStorage.getItem(UNDO_KEY));
+  const before = u.data;
+  const after = { ...data };
+  delete before.resetAt; delete after.resetAt;
+  // 消去のあとの記録は「空から増えた分」、復元のあとの記録は控えとは別物なので控えだけに戻す
+  const merged = u.kind === 'reset' ? merge(null, before, after, { addDays, dailyGoal: (before.settings || {}).dailyGoal || 20 }) : before;
+  data = { ...emptyData(), ...merged, settings: { ...DEFAULT_SETTINGS, ...merged.settings } };
+  delete data.resetAt;
+  if (everywhere) data.resetAt = Date.now();
+  dropUndo();
   save();
 }
 
 // everywhere: 同期中なら、ほかの端末の記録もまとめて消す(消した時刻を同期で伝える)
 export function resetAll(everywhere = false) {
+  keepUndo('reset');
   data = emptyData();
   if (everywhere) data.resetAt = Date.now();
   save();
