@@ -1727,6 +1727,7 @@ function saveLearnLast() {
 }
 // 学習を始めるとき: 前回最後に開いたケースが一覧にあれば、そのページを開いてそのケースを選んだ状態にする
 function withLearnLast(lr) {
+  lr.paused = true; // アニメは停止(最初の局面)で開くのが既定。スペースやタップで再生(ユーザー指定 2026-12-13)
   const id = S.learnLast()[learnLastKey(lr)]?.id;
   const i = id == null ? -1 : lr.list.findIndex((c) => learnCaseId(lr, c) === id);
   if (i >= 0) { lr.sel = i; if (lr.page != null) lr.page = Math.floor(i / LEARN_PER); }
@@ -2382,7 +2383,7 @@ function renderHistory() {
 // 3 つとも指定したらケースが 1 つに決まる。指定していないピースがあれば、条件に合うケースを一覧(SB 学習の一覧)で見られる
 const SEARCH_KEYS = ['dr', 'e2', 'co'];
 function openSearch(cfg) {
-  learn = { mode: 'search', cfg, side: cfg.sbSide === 'back' ? 'back' : 'front', place: { dr: null, e2: null, co: null }, active: 'dr' };
+  learn = { mode: 'search', cfg, side: cfg.sbSide === 'back' ? 'back' : 'front', place: { dr: null, e2: null, co: null }, active: 'dr', paused: true };
   render();
 }
 // ボタンに収まるよう短く書く
@@ -2469,7 +2470,7 @@ function refreshSearch() {
       <button class="btn" id="slist" ${n ? '' : 'disabled'}>今の指定に合うケースを一覧で見る<small>${n}ケース(最短2手以上)</small></button></div>`;
     app.querySelector('#slist').onclick = () => {
       const from = learn;
-      learn = { cfg: lcfg, list: learnList(lcfg), page: 0, detail: null, from };
+      learn = { cfg: lcfg, list: learnList(lcfg), page: 0, detail: null, from, paused: true };
       render();
     };
     return;
