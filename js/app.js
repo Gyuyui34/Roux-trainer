@@ -2069,11 +2069,11 @@ function renderEolrbDetail() {
     </div></div>`;
   const sceneEl = app.querySelector('#lscene');
   const view = newLearnView(sceneEl, 0.48);
-  view.showBack(S.get().settings.showBack !== false);
+  // 裏面の小キューブなし、手順はキューブの下に一覧と同じ形で出す(キューブに重ならないように、ユーザー指定 2026-12-13)
   view.setHints(LRB_HINTS(p.colors));
   const label = document.createElement('div');
-  label.className = 'anim-label';
-  sceneEl.appendChild(label);
+  label.className = 'lcap ldcap';
+  sceneEl.after(label);
   const play = (alg) => {
     stopLearnPlayers();
     app.querySelectorAll('.soltab tr[data-alg]').forEach((tr) => tr.classList.toggle('playing', tr.dataset.alg === alg));
