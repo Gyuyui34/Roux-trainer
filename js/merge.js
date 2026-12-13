@@ -157,6 +157,9 @@ export function merge(base, local, remote, { addDays, dailyGoal = 20 } = {}) {
   out.badges = eachKey(b.badges, l.badges, r.badges, (bv, lv, rv) => Math.min(lv ?? Infinity, rv ?? Infinity), { keepDeleted: true });
   out.eolrbMem = marks(b.eolrbMem, l.eolrbMem, r.eolrbMem);
   out.afterMem = marks(b.afterMem, l.afterMem, r.afterMem);
+  // 学習ごとに最後に開いた詳細のケース { [学習]: { id, at } }: 新しく開いた方を採る
+  out.learnLast = eachKey(b.learnLast, l.learnLast, r.learnLast, (bv, lv, rv) => ((lv?.at || 0) >= (rv?.at || 0) ? lv ?? rv : rv), { keepDeleted: true });
+  if (!Object.keys(out.learnLast).length) delete out.learnLast;
   out.lastOpenDay = [l.lastOpenDay, r.lastOpenDay].filter(Boolean).sort().pop() || null;
   for (const k of Object.keys(out)) if (out[k] === undefined) delete out[k];
   return out;

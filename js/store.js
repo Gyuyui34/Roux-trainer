@@ -379,6 +379,16 @@ export function setEolrbPick(id, k, alg) {
   save();
 }
 
+// ---------- 学習: 最後に開いた詳細のケース(ユーザー要望 2026-12-13、端末間でも同期) ----------
+// learnLast[学習] = { id: ケース名, at: 開いた時刻 }
+export const learnLast = () => (data.learnLast ||= {});
+export function setLearnLast(key, id) {
+  const cur = learnLast()[key];
+  if (cur && cur.id === id) return; // 同じケースなら保存し直さない(同期の回数を増やさない)
+  learnLast()[key] = { id, at: Date.now() };
+  save();
+}
+
 // ---------- CMLL後のAUF の学習一覧: 覚えた印 ----------
 // afterMem['両手/片手|ケース名|最後のAUF'] = 印を付けた時刻
 export const afterMem = () => (data.afterMem ||= {});

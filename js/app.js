@@ -1718,21 +1718,16 @@ function openLearn(cfg) {
   learn = withLearnLast({ cfg, list: learnList(cfg), page: 0, detail: null });
   render();
 }
-// 学習ごとに最後に開いた詳細のケース(この端末だけに保存。一覧の条件が変わっても同じケースを探せるようにケースの名前で持つ)
-const LEARN_LAST_KEY = 'roux-learn-last';
+// 学習ごとに最後に開いた詳細のケース(記録と一緒に保存し、端末間でも同期する。一覧の条件が変わっても同じケースを探せるようにケースの名前で持つ)
 const learnLastKey = (lr) => lr.mode || 'ss';
 const learnCaseId = (lr, c) => (lr.mode === 'eolrb' ? String(c.id) : lr.mode === 'cmll' ? c.name : lr.mode === 'after' ? afterMemId(c.c, c.auf) : `${c.side}#${c.id}`);
-function readLearnLast() { try { return JSON.parse(localStorage.getItem(LEARN_LAST_KEY)) || {}; } catch (e) { return {}; } }
 function saveLearnLast() {
   const c = learn.list[learn.detail];
-  if (!c) return;
-  const all = readLearnLast();
-  all[learnLastKey(learn)] = learnCaseId(learn, c);
-  try { localStorage.setItem(LEARN_LAST_KEY, JSON.stringify(all)); } catch (e) { /* 容量超過など */ }
+  if (c) S.setLearnLast(learnLastKey(learn), learnCaseId(learn, c));
 }
 // 学習を始めるとき: 前回最後に開いたケースが一覧にあれば、そのページを開いてそのケースを選んだ状態にする
 function withLearnLast(lr) {
-  const id = readLearnLast()[learnLastKey(lr)];
+  const id = S.learnLast()[learnLastKey(lr)]?.id;
   const i = id == null ? -1 : lr.list.findIndex((c) => learnCaseId(lr, c) === id);
   if (i >= 0) { lr.sel = i; if (lr.page != null) lr.page = Math.floor(i / LEARN_PER); }
   return lr;
