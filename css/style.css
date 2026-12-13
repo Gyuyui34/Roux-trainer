@@ -402,7 +402,9 @@ body.quiz-mode .prompt { margin: 2px 0 8px; }
   .scene:active { cursor: grabbing; }
 }
 .kbd { display: none; }
+.kbdnote { display: none; }
 @media (min-width: 900px) and (min-height: 560px) {
+  .kbdnote { display: inline; }
   .kbd { display: inline-block; font: 700 10px ui-monospace, Menlo, monospace; color: inherit; border: 1px solid currentColor; border-radius: 4px; padding: 0 4px; margin-left: 6px; vertical-align: middle; opacity: .55; }
   .padbtn .kbd { display: block; width: max-content; margin: 2px auto 0; }
   /* タブバーは左の縦並びに */
@@ -527,3 +529,5 @@ tr.total td { border-top: 1px solid var(--line); }
 .lrrb.rf.on { background: rgba(52,152,219,.85); color: #fff; }
 .lrrb.rw { border-color: rgba(230,126,34,.7); color: #f0a868; }
 .lrrb.rw.on { background: rgba(230,126,34,.9); color: #fff; }
+/* 学習一覧: キーボードで選んでいるカード */
+.lcell.ksel, .algrow.ksel { outline: 3px solid var(--accent); outline-offset: 2px; box-shadow: 0 0 14px color-mix(in srgb, var(--accent) 55%, transparent); }

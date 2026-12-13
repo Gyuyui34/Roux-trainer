@@ -1973,7 +1973,7 @@ function renderEolrbLearn() {
     ${pager('pgtop')}
     <div class="lgrid">${items.map((c, i) => `<div class="lcell" data-i="${i}"><div class="lno"><span>${lrbTitle(c)} ・ ${lrbLen(c, center)}手</span><button class="lmemb ${mem[c.id] ? 'on' : ''}" data-id="${c.id}">${mem[c.id] ? '✓ 覚えた' : '覚えた?'}</button></div><div class="lscene"></div><div class="lcap"></div>${lrbAltBtns(c, center)}</div>`).join('')}</div>
     ${pager('pgbot')}
-    <div class="sub" style="text-align:center;margin-top:6px">キューブをタップすると詳しく見られます。</div>`;
+    <div class="sub" style="text-align:center;margin-top:6px">キューブをタップすると詳しく見られます。<span class="kbdnote"><br>キーボード: I J K L(矢印)で選ぶ、Enter で開く、M で覚えた、, . でページ</span></div>`;
   app.querySelector('#lclose').onclick = () => { closeLearnState(); render(); };
   // 一覧でも覚えた印を付け外しできる(ユーザー要望 2026-12-10)。画面は作り直さずボタンだけ変える
   app.querySelectorAll('.lmemb').forEach((btn) => {
@@ -2055,7 +2055,7 @@ function renderEolrbDetail() {
     <div class="pager"><button id="lprev" ${idx ? '' : 'disabled'}>‹ 前のケース</button><button id="lnext" ${idx < list.length - 1 ? '' : 'disabled'}>次のケース ›</button></div>
     </div><div class="wside">
     <button class="btn ${mem[c.id] ? 'primary' : ''}" id="lmem" style="margin:0 0 12px;padding:11px;font-size:15px">${mem[c.id] ? '✓ 覚えた(タップで外す)' : '覚えた印を付ける'}</button>
-    <div class="feedback">${lseEoTable(p)}<div class="animhint">キューブをタップで停止/再生(どちらも最初の局面から)、右の余白で1手進む、左の余白で1手戻る。表の手順をタップするとその手順を再生し、一覧にもその手順を表示します(次回以降も)。キーボードの上下キーでも選べます(スペースで停止/再生)</div></div>
+    <div class="feedback">${lseEoTable(p)}<div class="animhint">キューブをタップで停止/再生(どちらも最初の局面から)、右の余白で1手進む、左の余白で1手戻る。表の手順をタップするとその手順を再生し、一覧にもその手順を表示します(次回以降も)。キーボード: I K(上下キー)で手順、J L(左右キー)で前後のケース、M で覚えた、BS で一覧へ、スペースで停止/再生</div></div>
     <button class="btn primary" id="lpractice" style="margin-top:12px">このケースを練習<small>手順入力で、このケースだけをくり返し出題します(AUFとセンターU/Dはランダム)</small></button>
     <button class="btn" id="lpracmem" style="margin-top:8px" ${memIds.length ? '' : 'disabled'}>覚えたケースを練習<small>${memIds.length ? `覚えた${memIds.length}ケースからランダムに出題します` : 'まだ覚えたケースがありません'}</small></button>
     </div></div>`;
@@ -2936,15 +2936,83 @@ document.addEventListener('keydown', (e) => {
   } else if (quiz && quiz.view) {
     done = quizKey(e, k, enter);
   } else if (learn) {
-    if (k === 'Escape') done = pressClick(app.querySelector('#lback, #lclose, #sclose'));
-    else if (k === 'ArrowLeft') done = pressClick(app.querySelector('#lprev, .pager [data-pg="-1"]'));
-    else if (k === 'ArrowRight') done = pressClick(app.querySelector('#lnext, .pager [data-pg="1"]'));
-    else if (k === 'ArrowUp' || k === 'ArrowDown') done = pickRowKey(k === 'ArrowDown' ? 1 : -1);
-    else if (k === ' ') done = togglePlayKey();
+    done = learnKey(k);
   }
   if (done) e.preventDefault();
   else if (k === ' ' && document.body.classList.contains('quiz-mode')) e.preventDefault();
 });
+// 学習のキー(右手だけで押せる割り当て、ユーザー承認 2026-12-13)
+// 一覧: I J K L/矢印=カード選択の移動(左右の端から先は前後のページ)、Enter=開く、, .=前/次のページ、M=覚えた切替
+// 詳細: I K/↑↓=表示手順(表の行)、J L/←→=前後のケース、BS/Esc=一覧へ(見ていたケースを選んだ状態)、M=覚えた切替
+// スペース=再生/停止、Esc=閉じる はそのまま
+const LKEY = { i: 'up', I: 'up', ArrowUp: 'up', k: 'down', K: 'down', ArrowDown: 'down', j: 'left', J: 'left', ArrowLeft: 'left', l: 'right', L: 'right', ArrowRight: 'right' };
+const learnCells = () => [...app.querySelectorAll('.lgrid .lcell, .algrow')];
+const cellIdx = (el) => (el.classList.contains('algrow') ? 0 : (learn.page || 0) * LEARN_PER) + Number(el.dataset.i);
+function markSel() {
+  if (!learn || learn.sel == null) return;
+  learnCells().forEach((el) => {
+    const on = cellIdx(el) === learn.sel;
+    el.classList.toggle('ksel', on);
+    if (on) el.scrollIntoView({ block: 'nearest' });
+  });
+}
+function learnKey(k) {
+  const q = (sel) => app.querySelector(sel);
+  const dir = LKEY[k];
+  const kl = k.length === 1 ? k.toLowerCase() : k;
+  if (q('#lback')) { // 詳細
+    let done = false;
+    if (k === 'Escape' || k === 'Backspace') { learn.sel = learn.detail; done = pressClick(q('#lback')); markSel(); return done; }
+    if (dir === 'left') return pressClick(q('#lprev'));
+    if (dir === 'right') return pressClick(q('#lnext'));
+    if (dir === 'up' || dir === 'down') return pickRowKey(dir === 'down' ? 1 : -1);
+    if (kl === 'm') return pressClick(q('#lmem'));
+    if (k === ' ') return togglePlayKey();
+    return false;
+  }
+  if (k === 'Escape') return pressClick(q('#lclose, #sclose'));
+  if (k === ' ') return togglePlayKey();
+  const cells = learnCells();
+  const turnPage = (d) => {
+    const b = q(`.pager [data-pg="${d}"]`);
+    if (!b || b.disabled) return false;
+    if (learn.sel != null) learn.sel = Math.min(learn.list.length - 1, Math.max(0, learn.sel + d * LEARN_PER));
+    pressClick(b);
+    markSel();
+    return true;
+  };
+  if (k === ',' || k === '<') return turnPage(-1);
+  if (k === '.' || k === '>') return turnPage(1);
+  if (!cells.length) return dir === 'up' || dir === 'down' ? pickRowKey(dir === 'down' ? 1 : -1) : false; // SB 検索の解答表
+  const idxs = cells.map(cellIdx);
+  let pos = idxs.indexOf(learn.sel);
+  if (kl === 'm' || k === 'Enter') {
+    if (pos < 0) return false;
+    const el = cells[pos];
+    if (k === 'Enter') { learn.detail = learn.sel; render(); window.scrollTo(0, 0); return true; }
+    return pressClick(el.querySelector('.lmemb'));
+  }
+  if (!dir) return false;
+  if (pos < 0) { learn.sel = idxs[0]; markSel(); return true; } // 最初の一押しは先頭を選ぶだけ
+  const top0 = cells[0].offsetTop;
+  const cols = Math.max(1, cells.filter((el) => el.offsetTop === top0).length);
+  let np = pos;
+  if (dir === 'left') np = pos - 1;
+  else if (dir === 'right') np = pos + 1;
+  else if (dir === 'up') np = pos - cols;
+  else if (dir === 'down') np = Math.min(cells.length - 1, pos + cols);
+  if (np < 0) {
+    if (dir === 'left' && q('.pager [data-pg="-1"]:not([disabled])')) { learn.sel -= 1; pressClick(q('.pager [data-pg="-1"]')); markSel(); }
+    return true;
+  }
+  if (np >= cells.length) {
+    if (dir === 'right' && q('.pager [data-pg="1"]:not([disabled])')) { learn.sel += 1; pressClick(q('.pager [data-pg="1"]')); markSel(); }
+    return true;
+  }
+  learn.sel = idxs[np];
+  markSel();
+  return true;
+}
 // 学習の詳細画面: 上下キーで解答の表の行(再生する手順)を選ぶ。タップと同じ(EOLRb は一覧の表示にもなる、ユーザー要望 2026-12-12)
 // 端の行の次は反対の端に戻る(ループ、ユーザー指定 2026-12-12)
 function pickRowKey(dir) {
