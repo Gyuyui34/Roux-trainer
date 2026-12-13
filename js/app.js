@@ -1047,7 +1047,7 @@ function settle(ok, rect, wrongMsg) {
     ${anim ? '' : `<div class="sub mono">${esc(p.explain)}</div>`}</div>
     ${autoNext || p.eoAnswers ? '' : '<button class="btn primary" id="next" style="width:auto;padding:12px 22px;margin:0">次へ<kbd class="kbd">Enter</kbd></button>'}</div>
     ${p.lseEo ? lseEoTable(p) : p.sbSols ? sbTable(p) : ''}
-    ${anim ? '<div class="animhint">キューブをタップで停止/再生(どちらも最初の局面から)、右の余白で1手進む、左の余白で1手戻る</div>' : ''}
+    ${anim ? '<div class="animhint">キューブをタップすると、途中なら最初の局面に戻して停止、最初の局面なら再生、右の余白で1手進む、左の余白で1手戻る</div>' : ''}
     <details class="scr"><summary>この盤面の作り方(スクランブル)</summary><div class="mono">${esc(anim ? u2p(p.scramble) : p.scramble)}</div></details>`;
   if (autoNext) {
     setTimeout(() => { if (quiz && !modalQueue.length) nextProblem(); else if (quiz) afterModals(nextProblem); }, p.eoAnswers ? 1600 : p.solveCube ? 1500 : 800);
@@ -1822,7 +1822,7 @@ function renderLearnDetail() {
     <div class="pager"><button id="lprev" ${idx ? '' : 'disabled'}>‹ 前のケース</button><button id="lnext" ${idx < list.length - 1 ? '' : 'disabled'}>次のケース ›</button></div>
     <div class="sub lrec">${rec ? `このケースの練習: ${rec.n}回 ・ 正解 ${rec.correct}回(${pct(rec.correct, rec.n)}%)` : 'このケースはまだ練習していません'}</div>
     </div><div class="wside">
-    <div class="feedback">${sbTable(p)}<div class="animhint">キューブをタップで停止/再生(どちらも最初の局面から)、右の余白で1手進む、左の余白で1手戻る。表の手順をタップするとその手順を再生します</div></div>
+    <div class="feedback">${sbTable(p)}<div class="animhint">キューブをタップすると、途中なら最初の局面に戻して停止、最初の局面なら再生、右の余白で1手進む、左の余白で1手戻る。表の手順をタップするとその手順を再生します</div></div>
     <button class="btn primary" id="lpractice" style="margin-top:12px">このケースを練習<small>手順入力で、このケースだけをくり返し出題します</small></button>
     </div></div>`;
   const sceneEl = app.querySelector('#lscene');
@@ -1891,7 +1891,7 @@ function renderCmllDetail() {
     <div class="pager"><button id="lprev" ${idx ? '' : 'disabled'}>‹ 前のケース</button><button id="lnext" ${idx < list.length - 1 ? '' : 'disabled'}>次のケース ›</button></div>
     </div><div class="wside">
     <div class="card"><div class="row" style="gap:10px">${caseDiagram(c)}<div style="min-width:0"><b>${c.set}</b><div class="mono algtext">${esc(algFor(c, slot))}</div></div></div></div>
-    <div class="animhint">キューブをタップで停止/再生(どちらも最初の局面から)、右の余白で1手進む、左の余白で1手戻る</div>
+    <div class="animhint">キューブをタップすると、途中なら最初の局面に戻して停止、最初の局面なら再生、右の余白で1手進む、左の余白で1手戻る</div>
     </div></div>`;
   const sceneEl = app.querySelector('#lscene');
   const view = newLearnView(sceneEl, 0.48);
@@ -2087,7 +2087,7 @@ function renderEolrbDetail() {
     <div class="pager"><button id="lprev" ${idx ? '' : 'disabled'}>‹ 前のケース</button><button id="lnext" ${idx < list.length - 1 ? '' : 'disabled'}>次のケース ›</button></div>
     </div><div class="wside">
     <button class="btn ${mem[c.id] ? 'primary' : ''}" id="lmem" style="margin:0 0 12px;padding:11px;font-size:15px">${mem[c.id] ? '✓ 覚えた(タップで外す)' : '覚えた印を付ける'}</button>
-    <div class="lcur"><span class="sub">表示中の手順</span><span class="mono" id="lcur"></span></div><div class="feedback">${lseEoTable(p)}<div class="animhint">キューブをタップで停止/再生(どちらも最初の局面から)、右の余白で1手進む、左の余白で1手戻る。表の手順をタップするとその手順を再生し、一覧にもその手順を表示します(次回以降も)。キーボード: I K(上下キー)で表の手順を選んで Enter で切替、J L(左右キー)で前後のケース、M で覚えた、BS で一覧へ、スペースで停止/再生、, . で1手戻る/進む</div></div>
+    <div class="lcur"><span class="sub">表示中の手順</span><span class="mono" id="lcur"></span></div><div class="feedback">${lseEoTable(p)}<div class="animhint">キューブをタップすると、途中なら最初の局面に戻して停止、最初の局面なら再生、右の余白で1手進む、左の余白で1手戻る。表の手順をタップするとその手順を再生し、一覧にもその手順を表示します(次回以降も)。キーボード: I K(上下キー)で表の手順を選んで Enter で切替、J L(左右キー)で前後のケース、M で覚えた、BS で一覧へ、スペースで停止/再生、, . で1手戻る/進む</div></div>
     <button class="btn primary" id="lpractice" style="margin-top:12px">このケースを練習<small>手順入力で、このケースだけをくり返し出題します(AUFとセンターU/Dはランダム)</small></button>
     <button class="btn" id="lpracmem" style="margin-top:8px" ${memIds.length ? '' : 'disabled'}>覚えたケースを練習<small>${memIds.length ? `覚えた${memIds.length}ケースからランダムに出題します` : 'まだ覚えたケースがありません'}</small></button>
     </div></div>`;
@@ -2288,7 +2288,7 @@ function renderAfterDetail() {
     <div class="card"><div class="row" style="gap:10px">${caseDiagram(it.c)}<div style="min-width:0"><b>${esc(x.text)}</b><div class="sub">${esc(x.sub)}${o.pre ? ` ・ 手順の前に ${esc(o.pre)}` : ''}</div><div class="mono algtext">${esc(full)}</div></div></div></div>
     <button class="btn ${mem[id] ? 'primary' : ''}" id="lmem" style="margin:12px 0;padding:11px;font-size:15px">${mem[id] ? '✓ 覚えた(タップで外す)' : '覚えた印を付ける'}</button>
     <div id="lscene" class="scene anim-view"></div>
-    <div class="animhint">回す前から手順を回すアニメーションです。キューブをタップで停止/再生(どちらも最初の局面から)、右の余白で1手進む、左の余白で1手戻る</div>
+    <div class="animhint">回す前から手順を回すアニメーションです。キューブをタップすると、途中なら最初の局面に戻して停止、最初の局面なら再生、右の余白で1手進む、左の余白で1手戻る</div>
     <button class="btn primary" id="lpractice" style="margin-top:12px">このケースを練習<small>CMLL後のAUFで、このケースだけをくり返し出題します</small></button>
     <button class="btn" id="lpracmem" style="margin-top:8px" ${memPairs.length ? '' : 'disabled'}>覚えたケースを練習<small>${memPairs.length ? `覚えた${memPairs.length}ケースからランダムに出題します` : 'まだ覚えたケースがありません'}</small></button>
     </div></div>`;
@@ -2486,7 +2486,7 @@ function refreshSearch() {
       <div class="row between"><b>${SQ_LABEL[r.side]} ・ 最短 QSTM ${r.qstm}手 / STM ${r.stm}手</b>${showDChip()}</div>
       <div id="sanim" class="scene anim-view"></div>
       <div class="sub lrec">${rec ? `このケースの練習: ${rec.n}回 ・ 正解 ${rec.correct}回(${pct(rec.correct, rec.n)}%)` : 'このケースはまだ練習していません'}</div>
-      <div class="feedback">${sbTable(p)}<div class="animhint">キューブをタップで停止/再生(どちらも最初の局面から)、右の余白で1手進む、左の余白で1手戻る。表の手順をタップするとその手順を再生します</div></div>
+      <div class="feedback">${sbTable(p)}<div class="animhint">キューブをタップすると、途中なら最初の局面に戻して停止、最初の局面なら再生、右の余白で1手進む、左の余白で1手戻る。表の手順をタップするとその手順を再生します</div></div>
       <button class="btn primary" id="spractice" style="margin-top:12px">このケースを練習<small>手順入力で、このケースだけをくり返し出題します</small></button>
     </div>`;
   const sceneEl = res.querySelector('#sanim');

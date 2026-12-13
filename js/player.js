@@ -158,11 +158,12 @@ export class Player {
   }
 
   // キューブ本体のタップで停止/再生、右の余白で 1 手進む、左の余白で 1 手戻る。
-  // 停止も再生も最初の盤面から(ユーザーの決めた仕様。キューブのタップで止める機能はすべてこれに揃える)
+  // 停止は最初の盤面に戻す、再生は最初の盤面からだけ(ユーザーの決めた仕様。キューブのタップで止める機能はすべてこれに揃える)
   tap(side) {
     if (this.dead) return;
     if (side) this.step(side);
-    else if (this.paused) { this.rewind(); this.resume(); }
+    // 最初の盤面で止まっているときだけ再生。それ以外(再生中・コマ送りの途中)は最初の盤面に戻して止めるだけ(ユーザー指定 2026-12-13)
+    else if (this.paused && this.pos === 0 && !this.stepping) this.resume();
     else this.rewind();
   }
 }
