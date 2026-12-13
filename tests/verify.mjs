@@ -529,5 +529,19 @@ console.log('eoAction ok');
   }
   console.log('afterLearn ok');
 }
+// EOLRb 学習詳細のスクランブル: 完成状態から回すと、どの手順(r・R・F・f 込みも)でもそのケースの盤面になる
+{
+  const B = await import('../js/eolrb.js');
+  const { u2p } = await import('../js/player.js');
+  for (const c of B.eolrbCases()) for (const ce of ['u', 'd']) {
+    const p = B.eolrbCaseProblem(c.id, ce);
+    if (!p) continue;
+    for (const alg of [...p.lseSols, ...['rr', 'rf', 'rw'].flatMap((k) => (p[k] ? p[k].sols : []))]) {
+      const s = B.fullScramble(p.colors, u2p(alg).replace(/[()]/g, ' ').trim().split(/\s+/));
+      check(s && C.applyAlg(C.solved(), s).every((x, i) => x === p.colors[i]), `eolrb fullScramble ${c.id} ${ce} ${alg}`);
+    }
+  }
+  console.log('eolrb scramble ok');
+}
 console.log(fail ? `${fail} failures` : 'all passed');
 process.exit(fail ? 1 : 0);

@@ -8,7 +8,7 @@ import { applyAlg, solved, parseAlg, invertAlg, STICKERS, FACES, stickerAt } fro
 import { Player, u2p, invMove } from './player.js';
 import { EDGE_POS, BAD_COUNTS, START_LENS, eoCount, solvesEo } from './lse.js';
 import { LR_BAD_COUNTS, EOLR_LENS, eolrCount, solvesEolr } from './eolr.js';
-import { eolrbLens, eolrbCount, solvesEolrb, eolrbCases, eolrbCaseProblem } from './eolrb.js';
+import { eolrbLens, eolrbCount, solvesEolrb, eolrbCases, eolrbCaseProblem, fullScramble } from './eolrb.js';
 
 const app = document.getElementById('app');
 const modalRoot = document.getElementById('modal-root');
@@ -2035,9 +2035,13 @@ function renderEolrbLearn() {
   cells.forEach((c) => learnObserver.observe(c));
 }
 
-// 詳細のスクランブル = 表示中の手順の逆(最初の AUF の括弧も含めて戻す、ユーザー要望 2026-12-13)。
-// 表の表記(U2' M2' は反時計回り)の向きを保って逆にする: U2' → U2、M' → M
-const lrbScramble = (alg) => u2p(alg).replace(/[()]/g, ' ').trim().split(/\s+/).filter(Boolean).reverse().map(invMove).join(' ');
+// 詳細のスクランブル: 完成したキューブから回すと、表示中の手順のケースになる(ユーザー要望 2026-12-13)。
+// 後半は表示中の手順の逆(最初の AUF の括弧も含めて戻す)、前半はその手順を回した後の形を <M,U> 最短で作る手
+const lrbTokens = (alg) => u2p(alg).replace(/[()]/g, ' ').trim().split(/\s+/).filter(Boolean);
+const lrbScramble = (colors, alg) => {
+  const full = fullScramble(colors, lrbTokens(alg));
+  return full ? full.join(' ') : lrbTokens(alg).reverse().map(invMove).join(' ');
+};
 function renderEolrbDetail() {
   const { cfg, list } = learn;
   const idx = learn.detail;
@@ -2055,7 +2059,7 @@ function renderEolrbDetail() {
     <div class="dbar"><button class="chip dchip ${center === 'u' ? 'on' : ''}" data-c="u">センターU面 ${c.lenU}手</button><button class="chip dchip ${center === 'd' ? 'on' : ''}" data-c="d">センターD面 ${c.lenD}手</button></div>
     <div class="wide2"><div class="wmain">
     <div id="lscene" class="scene anim-view"></div>
-    <div class="lscr"><span class="sub">スクランブル</span> <span class="mono" id="lscr"></span></div>
+    <div class="lscr"><span class="sub">スクランブル(完成状態から)</span> <span class="mono" id="lscr"></span></div>
     <div class="pager"><button id="lprev" ${idx ? '' : 'disabled'}>‹ 前のケース</button><button id="lnext" ${idx < list.length - 1 ? '' : 'disabled'}>次のケース ›</button></div>
     </div><div class="wside">
     <button class="btn ${mem[c.id] ? 'primary' : ''}" id="lmem" style="margin:0 0 12px;padding:11px;font-size:15px">${mem[c.id] ? '✓ 覚えた(タップで外す)' : '覚えた印を付ける'}</button>
@@ -2073,7 +2077,7 @@ function renderEolrbDetail() {
   const play = (alg) => {
     stopLearnPlayers();
     app.querySelectorAll('.soltab tr[data-alg]').forEach((tr) => tr.classList.toggle('playing', tr.dataset.alg === alg));
-    app.querySelector('#lscr').textContent = lrbScramble(alg);
+    app.querySelector('#lscr').textContent = lrbScramble(p.colors, alg);
     app.querySelector('#lcur').textContent = u2p(alg);
     const pl = new Player(view, { label }).load(p.colors, p.highlight, alg);
     learnPlayers.push(pl);
