@@ -533,15 +533,21 @@ console.log('eoAction ok');
 {
   const B = await import('../js/eolrb.js');
   const { u2p } = await import('../js/player.js');
+  let lenSum = 0, cnt = 0;
   for (const c of B.eolrbCases()) for (const ce of ['u', 'd']) {
     const p = B.eolrbCaseProblem(c.id, ce);
     if (!p) continue;
     for (const alg of [...p.lseSols, ...['rr', 'rf', 'rw'].flatMap((k) => (p[k] ? p[k].sols : []))]) {
       const s = B.fullScramble(p.colors, u2p(alg).replace(/[()]/g, ' ').trim().split(/\s+/));
-      check(s && C.applyAlg(C.solved(), s).every((x, i) => x === p.colors[i]), `eolrb fullScramble ${c.id} ${ce} ${alg}`);
+      // 同じケース: UL・UR の位置、6 か所の向き、コーナーのずれ、センターの U/D 面か F/B 面かが同じ。LSE 以外は同じ。4c とセンター M2 は問わない
+      const got = s && C.applyAlg(C.solved(), s);
+      const { stateOf, NON_LSE } = B._internalB, R2 = (await import('../js/eolr.js'))._internal;
+      const key = (cols) => { const y = stateOf(cols), st = R2.decR(y >> 2); return [st.perm.indexOf(2), st.perm.indexOf(3), st.ori.join(''), y & 3, st.c % 2].join('|'); };
+      check(got && key(got) === key(p.colors) && NON_LSE().every((i) => got[i] === p.colors[i]) && B._internalB.buildFree()[B._internalB.stateOf(C.applyAlg(got, C.parseAlg(alg)))] === 0, `eolrb fullScramble ${c.id} ${ce} ${alg}`);
+      lenSum += s ? s.length : 0; cnt++;
     }
   }
-  console.log('eolrb scramble ok');
+  console.log('eolrb scramble ok', (lenSum / cnt).toFixed(1));
 }
 console.log(fail ? `${fail} failures` : 'all passed');
 process.exit(fail ? 1 : 0);

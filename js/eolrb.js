@@ -249,9 +249,9 @@ export const solvesEolrb = (colors, moves) => build()[stateOf(C.applyAlg(colors,
 let lens = null;
 export const eolrbLens = () => lens || (lens = [...new Set(candidates({ by: 'pos' }).map((y) => buildFree()[y]))].sort((p, q) => p - q));
 
-export const _internalB = { isEolrb, stateOf, build, buildFree, N };
+export const _internalB = { isEolrb, stateOf, build, buildFree, N, NON_LSE: () => NON_LSE };
 
-// 完成したキューブから回すスクランブル(ユーザー要望 2026-12-13): 手順を回した後の形(LSE だけ崩れた形)を
+// 完成したキューブから回すスクランブル(ユーザー要望 2026-12-13): 手順を回した後の形(LSE だけ崩れた形。4c とセンターの M2 は問わない)を
 // 完成状態から <M,U> 最短で作り、その後に手順の逆を続ける。手順の後が LSE だけの崩れでなければ null
 const SOLVED_B = C.solved();
 const NON_LSE = (() => {
@@ -276,12 +276,26 @@ export function mergeMoves(ms) {
   }
   return out.length === ms.length ? out : mergeMoves(out);
 }
+const PERM4 = [];
+for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) for (let c = 0; c < 4; c++) for (let d = 0; d < 4; d++) if (new Set([a, b, c, d]).size === 4) PERM4.push([a, b, c, d]);
 // colors: 手順を回す前の盤面 / tokens: 手順の手(括弧を外したもの)。完成状態から回すと colors になる手の列を返す
 export function fullScramble(colors, tokens) {
   const end = C.applyAlg(colors, tokens.map((m) => (m.endsWith("2'") ? m.slice(0, -1) : m)));
   if (!NON_LSE.every((i) => end[i] === SOLVED_B[i])) return null;
-  const y = stateOf(end);
-  if ((y & 3) === 4 || R.FULL[y] < 0) return null;
+  const y0 = stateOf(end);
+  if ((y0 & 3) === 4 || R.FULL[y0] < 0) return null;
+  // 4c(UL・UR 以外の 4 本のエッジの入れ替わり)と M2 のセンターのずれは問わない(ユーザー指定 2026-12-13)。
+  // 同じ EOLRb のケースになる形のうち、完成状態から一番近いものを選ぶ
+  const s = R.decR(y0 >> 2), a = y0 & 3;
+  const pos4 = [0, 1, 2, 3, 4, 5].filter((i) => s.perm[i] !== UL && s.perm[i] !== UR);
+  const pcs4 = pos4.map((i) => s.perm[i]);
+  let y = y0;
+  for (const q of PERM4) for (const dc of [0, 2]) {
+    const perm = s.perm.slice();
+    pos4.forEach((i, k) => { perm[i] = pcs4[q[k]]; });
+    const z = R.encS({ perm, ori: s.ori, c: (s.c + dc) % 4 }) * 4 + a;
+    if (R.FULL[z] >= 0 && R.FULL[z] < R.FULL[y]) y = z;
+  }
   const inv = tokens.slice().reverse().map((m) => (m.endsWith("2'") ? m.slice(0, -1) : m.endsWith('2') ? m : m.endsWith("'") ? m.slice(0, -1) : m + "'"));
   return mergeMoves([...R.scrambleOf(y >> 2, y & 3), ...inv]);
 }
