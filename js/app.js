@@ -167,7 +167,16 @@ function render() {
   if (quiz) return;
   if (pendingReload && !learn) { location.reload(); return; }
   window.scrollTo(0, 0);
-  if (learn) { learn.mode === 'search' ? renderSearch() : learn.mode === 'cmll' ? renderCmllLearn() : learn.mode === 'eolrb' ? renderEolrbLearn() : learn.mode === 'after' ? renderAfterLearn() : learn.detail != null ? renderLearnDetail() : renderLearn(); return; }
+  if (learn) {
+    // 詳細を開いたらそのケースを覚えておく。一覧に戻ったら、そのケースを選んだ状態(枠で光らせる)で、そのケースのページを出す(ユーザー指定 2026-12-13)
+    if (learn.mode !== 'search' && learn.list) {
+      if (learn.detail != null) { learn.lastDetail = learn.detail; saveLearnLast(); }
+      else if (learn.lastDetail != null) { learn.sel = learn.lastDetail; learn.lastDetail = null; if (learn.page != null) learn.page = Math.floor(learn.sel / LEARN_PER); }
+    }
+    learn.mode === 'search' ? renderSearch() : learn.mode === 'cmll' ? renderCmllLearn() : learn.mode === 'eolrb' ? renderEolrbLearn() : learn.mode === 'after' ? renderAfterLearn() : learn.detail != null ? renderLearnDetail() : renderLearn();
+    if (learn && learn.detail == null) markSel();
+    return;
+  }
   if (tab === 'home') renderHome();
   if (tab === 'learn') renderLearnTab();
   if (tab === 'history') renderHistory();
@@ -514,9 +523,9 @@ function renderLearnTab() {
   if (!it) return;
   app.querySelector('#go-learn').onclick = () => {
     if (it === 'ss') (cfg.ssSearch ? openSearch(cfg) : openLearn(cfg));
-    else if (it === 'algs') { learn = { mode: 'cmll', list: learnCases(cfg), detail: null }; render(); }
-    else if (it === 'eolrb') { learn = { mode: 'eolrb', cfg, list: eolrbLearnList(cfg), page: 0, detail: null }; render(); }
-    else if (it === 'after') { learn = { mode: 'after', cfg, list: afterLearnList(cfg), page: 0, detail: null }; render(); }
+    else if (it === 'algs') { learn = withLearnLast({ mode: 'cmll', list: learnCases(cfg), detail: null }); render(); }
+    else if (it === 'eolrb') { learn = withLearnLast({ mode: 'eolrb', cfg, list: eolrbLearnList(cfg), page: 0, detail: null }); render(); }
+    else if (it === 'after') { learn = withLearnLast({ mode: 'after', cfg, list: afterLearnList(cfg), page: 0, detail: null }); render(); }
   };
   if (it === 'eolrb') bindEolrbLearnOpts(cfg, update);
   if (it === 'after') bindAfterLearnOpts(cfg, update);
@@ -1706,8 +1715,27 @@ function closeLearnState() {
   learn = null;
 }
 function openLearn(cfg) {
-  learn = { cfg, list: learnList(cfg), page: 0, detail: null };
+  learn = withLearnLast({ cfg, list: learnList(cfg), page: 0, detail: null });
   render();
+}
+// 学習ごとに最後に開いた詳細のケース(この端末だけに保存。一覧の条件が変わっても同じケースを探せるようにケースの名前で持つ)
+const LEARN_LAST_KEY = 'roux-learn-last';
+const learnLastKey = (lr) => lr.mode || 'ss';
+const learnCaseId = (lr, c) => (lr.mode === 'eolrb' ? String(c.id) : lr.mode === 'cmll' ? c.name : lr.mode === 'after' ? afterMemId(c.c, c.auf) : `${c.side}#${c.id}`);
+function readLearnLast() { try { return JSON.parse(localStorage.getItem(LEARN_LAST_KEY)) || {}; } catch (e) { return {}; } }
+function saveLearnLast() {
+  const c = learn.list[learn.detail];
+  if (!c) return;
+  const all = readLearnLast();
+  all[learnLastKey(learn)] = learnCaseId(learn, c);
+  try { localStorage.setItem(LEARN_LAST_KEY, JSON.stringify(all)); } catch (e) { /* 容量超過など */ }
+}
+// 学習を始めるとき: 前回最後に開いたケースが一覧にあれば、そのページを開いてそのケースを選んだ状態にする
+function withLearnLast(lr) {
+  const id = readLearnLast()[learnLastKey(lr)];
+  const i = id == null ? -1 : lr.list.findIndex((c) => learnCaseId(lr, c) === id);
+  if (i >= 0) { lr.sel = i; if (lr.page != null) lr.page = Math.floor(i / LEARN_PER); }
+  return lr;
 }
 function newLearnView(host, scale) {
   const view = new CubeView(host, { scale });
@@ -1816,7 +1844,7 @@ function renderLearnDetail() {
   };
   app.querySelectorAll('.soltab tr[data-alg]').forEach((tr) => { tr.onclick = () => play(tr.dataset.alg); });
   play(app.querySelector('.soltab tr[data-alg]').dataset.alg);
-  const go = (d) => { learn.detail = idx + d; renderLearnDetail(); window.scrollTo(0, 0); };
+  const go = (d) => { learn.detail = idx + d; render(); };
   app.querySelector('#lback').onclick = () => { learn.page = Math.floor(idx / LEARN_PER); learn.detail = null; learn.detailStop = undefined; render(); };
   app.querySelector('#showd').onclick = () => { setShowD(!!S.get().settings.hideD); renderLearnDetail(); };
   const sbBtn = app.querySelector('#showback');
