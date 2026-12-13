@@ -523,7 +523,7 @@ function renderLearnTab() {
   if (!it) return;
   app.querySelector('#go-learn').onclick = () => {
     if (it === 'ss') (cfg.ssSearch ? openSearch(cfg) : openLearn(cfg));
-    else if (it === 'algs') { learn = withLearnLast({ mode: 'cmll', list: learnCases(cfg), detail: null }); render(); }
+    else if (it === 'algs') { learn = withLearnLast({ mode: 'cmll', cfg, list: learnCases(cfg), detail: null }); render(); }
     else if (it === 'eolrb') { learn = withLearnLast({ mode: 'eolrb', cfg, list: eolrbLearnList(cfg), page: 0, detail: null }); render(); }
     else if (it === 'after') { learn = withLearnLast({ mode: 'after', cfg, list: afterLearnList(cfg), page: 0, detail: null }); render(); }
   };
@@ -1721,15 +1721,32 @@ function openLearn(cfg) {
 // 学習ごとに最後に開いた詳細のケース(記録と一緒に保存し、端末間でも同期する。一覧の条件が変わっても同じケースを探せるようにケースの名前で持つ)
 const learnLastKey = (lr) => lr.mode || 'ss';
 const learnCaseId = (lr, c) => (lr.mode === 'eolrb' ? String(c.id) : lr.mode === 'cmll' ? c.name : lr.mode === 'after' ? afterMemId(c.c, c.auf) : `${c.side}#${c.id}`);
+// 学習条件(一覧の絞り込み)ごとにも覚える(ユーザー要望 2026-12-13)。見た目だけの設定(センターU/D・強調色)は条件に入れない
+const sortJ = (a) => (Array.isArray(a) ? [...a].sort().join(',') : '');
+function learnCondKey(lr) {
+  const cfg = lr.cfg || {}, slot = S.get().settings.algSlot;
+  const cases = `${slot}|${sortJ(cfg.lsets)}|${sortJ(cfg.lexcluded)}`;
+  let cond;
+  if (lr.mode === 'eolrb') { const o = lrbLearn(cfg); cond = `${sortJ(o.counts.map(String))}|${o.mem}`; }
+  else if (lr.mode === 'cmll') cond = cases;
+  else if (lr.mode === 'after') { const o = alLearn(cfg); cond = `${cases}|${o.pre}|${o.mem}`; }
+  else cond = lr.from ? `search|${JSON.stringify(lr.from.place)}|${lr.from.side}` : `${cfg.sbSide}|${cfg.sbMetric}|${sbLenLabel(cfg)}`;
+  return `${learnLastKey(lr)}|${cond}`;
+}
 function saveLearnLast() {
   const c = learn.list[learn.detail];
-  if (c) S.setLearnLast(learnLastKey(learn), learnCaseId(learn, c));
+  if (!c) return;
+  const id = learnCaseId(learn, c);
+  S.setLearnLast(learnLastKey(learn), id);
+  S.setLearnLast(learnCondKey(learn), id);
 }
 // 学習を始めるとき: 前回最後に開いたケースが一覧にあれば、そのページを開いてそのケースを選んだ状態にする
 function withLearnLast(lr) {
   lr.paused = true; // アニメは停止(最初の局面)で開くのが既定。スペースやタップで再生(ユーザー指定 2026-12-13)
-  const id = S.learnLast()[learnLastKey(lr)]?.id;
-  const i = id == null ? -1 : lr.list.findIndex((c) => learnCaseId(lr, c) === id);
+  // その条件で最後に開いたケース。その条件で開いたことがなければ、その学習で最後に開いたケース(一覧にあれば)
+  const find = (rec) => (rec ? lr.list.findIndex((c) => learnCaseId(lr, c) === rec.id) : -1);
+  let i = find(S.learnLast()[learnCondKey(lr)]);
+  if (i < 0) i = find(S.learnLast()[learnLastKey(lr)]);
   if (i >= 0) { lr.sel = i; if (lr.page != null) lr.page = Math.floor(i / LEARN_PER); }
   return lr;
 }
