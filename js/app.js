@@ -2059,7 +2059,7 @@ function renderEolrbDetail() {
     <div class="pager"><button id="lprev" ${idx ? '' : 'disabled'}>‹ 前のケース</button><button id="lnext" ${idx < list.length - 1 ? '' : 'disabled'}>次のケース ›</button></div>
     </div><div class="wside">
     <button class="btn ${mem[c.id] ? 'primary' : ''}" id="lmem" style="margin:0 0 12px;padding:11px;font-size:15px">${mem[c.id] ? '✓ 覚えた(タップで外す)' : '覚えた印を付ける'}</button>
-    <div class="feedback">${lseEoTable(p)}<div class="animhint">キューブをタップで停止/再生(どちらも最初の局面から)、右の余白で1手進む、左の余白で1手戻る。表の手順をタップするとその手順を再生し、一覧にもその手順を表示します(次回以降も)。キーボード: I K(上下キー)で手順、J L(左右キー)で前後のケース、M で覚えた、BS で一覧へ、スペースで停止/再生</div></div>
+    <div class="lcur"><span class="sub">表示中の手順</span><span class="mono" id="lcur"></span></div><div class="feedback">${lseEoTable(p)}<div class="animhint">キューブをタップで停止/再生(どちらも最初の局面から)、右の余白で1手進む、左の余白で1手戻る。表の手順をタップするとその手順を再生し、一覧にもその手順を表示します(次回以降も)。キーボード: I K(上下キー)で表の手順を選んで Enter で切替、J L(左右キー)で前後のケース、M で覚えた、BS で一覧へ、スペースで停止/再生</div></div>
     <button class="btn primary" id="lpractice" style="margin-top:12px">このケースを練習<small>手順入力で、このケースだけをくり返し出題します(AUFとセンターU/Dはランダム)</small></button>
     <button class="btn" id="lpracmem" style="margin-top:8px" ${memIds.length ? '' : 'disabled'}>覚えたケースを練習<small>${memIds.length ? `覚えた${memIds.length}ケースからランダムに出題します` : 'まだ覚えたケースがありません'}</small></button>
     </div></div>`;
@@ -2074,6 +2074,7 @@ function renderEolrbDetail() {
     stopLearnPlayers();
     app.querySelectorAll('.soltab tr[data-alg]').forEach((tr) => tr.classList.toggle('playing', tr.dataset.alg === alg));
     app.querySelector('#lscr').textContent = lrbScramble(alg);
+    app.querySelector('#lcur').textContent = u2p(alg);
     const pl = new Player(view, { label }).load(p.colors, p.highlight, alg);
     learnPlayers.push(pl);
     detailPlay(pl, view);
@@ -2972,6 +2973,7 @@ function learnKey(k) {
     if (dir === 'right') return pressClick(q('#lnext'));
     if (dir === 'up' || dir === 'down') return pickRowKey(dir === 'down' ? 1 : -1);
     if (kl === 'm') return pressClick(q('#lmem'));
+    if (k === 'Enter') return pickRowEnter();
     if (k === ' ') return togglePlayKey();
     return false;
   }
@@ -2988,7 +2990,7 @@ function learnKey(k) {
   };
   if (k === ',' || k === '<') return turnPage(-1);
   if (k === '.' || k === '>') return turnPage(1);
-  if (!cells.length) return dir === 'up' || dir === 'down' ? pickRowKey(dir === 'down' ? 1 : -1) : false; // SB 検索の解答表
+  if (!cells.length) return dir === 'up' || dir === 'down' ? pickRowKey(dir === 'down' ? 1 : -1) : k === 'Enter' ? pickRowEnter() : false; // SB 検索の解答表
   const idxs = cells.map(cellIdx);
   let pos = idxs.indexOf(learn.sel);
   if (kl === 'm' || k === 'Enter') {
@@ -3023,11 +3025,25 @@ function learnKey(k) {
 function pickRowKey(dir) {
   const rows = [...app.querySelectorAll('.soltab tr[data-alg]')];
   if (!rows.length) return false;
-  const cur = rows.findIndex((tr) => tr.classList.contains('playing'));
+  // I K / 上下キーは表の中のカーソル(.kcur)を動かすだけ。Enter で決めるとその手順に切り替わる(ユーザー指定 2026-12-13)
+  let cur = rows.findIndex((tr) => tr.classList.contains('kcur'));
+  if (cur < 0) cur = rows.findIndex((tr) => tr.classList.contains('playing'));
   const tr = rows[cur < 0 ? 0 : (cur + dir + rows.length) % rows.length];
-  if (tr !== rows[cur]) { tr.click(); tr.scrollIntoView({ block: 'nearest' }); }
+  rows.forEach((r) => r.classList.toggle('kcur', r === tr));
+  tr.scrollIntoView({ block: 'nearest' });
   return true;
 }
+function pickRowEnter() {
+  const tr = app.querySelector('.soltab tr.kcur[data-alg]');
+  if (!tr) return false;
+  tr.click();
+  return true;
+}
+// マウスで行を押したら、カーソルもその行へ
+app.addEventListener('click', (e) => {
+  const tr = e.target.closest && e.target.closest('.soltab tr[data-alg]');
+  if (tr) app.querySelectorAll('.soltab tr.kcur').forEach((r) => { if (r !== tr) r.classList.remove('kcur'); });
+});
 // 学習の詳細のアニメ: 一覧で全て停止にしていたら停止(最初の盤面)で開く。詳細で止めた/再生した状態は手順を切り替えても続く(ユーザー指定 2026-12-12)
 // learn.detailStop: 詳細での状態(一覧に戻ると消える)。なければ一覧の learn.paused に合わせる
 function detailPlay(pl, view) {
