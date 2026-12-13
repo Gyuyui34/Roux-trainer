@@ -2063,7 +2063,7 @@ function renderEolrbDetail() {
     <div class="pager"><button id="lprev" ${idx ? '' : 'disabled'}>‹ 前のケース</button><button id="lnext" ${idx < list.length - 1 ? '' : 'disabled'}>次のケース ›</button></div>
     </div><div class="wside">
     <button class="btn ${mem[c.id] ? 'primary' : ''}" id="lmem" style="margin:0 0 12px;padding:11px;font-size:15px">${mem[c.id] ? '✓ 覚えた(タップで外す)' : '覚えた印を付ける'}</button>
-    <div class="lcur"><span class="sub">表示中の手順</span><span class="mono" id="lcur"></span></div><div class="feedback">${lseEoTable(p)}<div class="animhint">キューブをタップで停止/再生(どちらも最初の局面から)、右の余白で1手進む、左の余白で1手戻る。表の手順をタップするとその手順を再生し、一覧にもその手順を表示します(次回以降も)。キーボード: I K(上下キー)で表の手順を選んで Enter で切替、J L(左右キー)で前後のケース、M で覚えた、BS で一覧へ、スペースで停止/再生</div></div>
+    <div class="lcur"><span class="sub">表示中の手順</span><span class="mono" id="lcur"></span></div><div class="feedback">${lseEoTable(p)}<div class="animhint">キューブをタップで停止/再生(どちらも最初の局面から)、右の余白で1手進む、左の余白で1手戻る。表の手順をタップするとその手順を再生し、一覧にもその手順を表示します(次回以降も)。キーボード: I K(上下キー)で表の手順を選んで Enter で切替、J L(左右キー)で前後のケース、M で覚えた、BS で一覧へ、スペースで停止/再生、, . で1手戻る/進む</div></div>
     <button class="btn primary" id="lpractice" style="margin-top:12px">このケースを練習<small>手順入力で、このケースだけをくり返し出題します(AUFとセンターU/Dはランダム)</small></button>
     <button class="btn" id="lpracmem" style="margin-top:8px" ${memIds.length ? '' : 'disabled'}>覚えたケースを練習<small>${memIds.length ? `覚えた${memIds.length}ケースからランダムに出題します` : 'まだ覚えたケースがありません'}</small></button>
     </div></div>`;
@@ -2978,6 +2978,7 @@ function learnKey(k) {
     if (dir === 'up' || dir === 'down') return pickRowKey(dir === 'down' ? 1 : -1);
     if (kl === 'm') return pressClick(q('#lmem'));
     if (k === 'Enter') return pickRowEnter();
+    if (k === ',' || k === '<' || k === '.' || k === '>') return stepPlayKey(k === ',' || k === '<' ? -1 : 1);
     if (k === ' ') return togglePlayKey();
     return false;
   }
@@ -3054,6 +3055,13 @@ function detailPlay(pl, view) {
   view.onTap = (side) => { pl.tap(side); learn.detailStop = pl.paused; };
   if (learn.detailStop ?? !!learn.paused) pl.rewind();
   else pl.start();
+}
+// 学習の詳細: , . でアニメを 1 手戻す/進める(キューブの左右の余白のタップと同じ。自動再生は止まり、端では反対の端へ。ユーザー要望 2026-12-13)
+function stepPlayKey(dir) {
+  if (!learnPlayers.length) return false;
+  learnPlayers.forEach((pl) => pl.tap(dir));
+  learn.detailStop = learnPlayers[0].paused;
+  return true;
 }
 // 学習: スペースでアニメの再生/停止(キューブのタップと同じ、停止・再生とも最初の盤面から)。一覧では『全て停止/全て再生』
 function togglePlayKey() {
