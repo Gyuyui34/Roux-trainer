@@ -1930,6 +1930,9 @@ function renderCmllDetail() {
 // 悪いエッジの数 → UL・UR の位置 → 最短手数 の順に 12 個ずつ並べ、QSTM 最短の手順で揃うアニメーションを流す。
 // ケースごとに「覚えた」の印を付けられる(S.eolrbMem)。タップで詳細
 const LRB_COUNTS = [0, 2, 4, 6];
+// 覚えた(○)・覚え中(△)の線画アイコン(ユーザー要望 2026-12-14、絵文字から変更)
+const ICON_MEM = '<svg class="mki" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.2" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>';
+const ICON_LRN = '<svg class="mki" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.6 L16.6 15.4 H3.4 Z" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/></svg>';
 const LRB_MEM = { all: '全部', todo: 'まだ覚えていない', learning: '覚え中', done: '覚えた' };
 const eolrbCaseNo = (id) => (eolrbCases().find((c) => c.id === id) || {}).no;
 const lrbLearn = (cfg) => ({
@@ -2021,7 +2024,7 @@ function renderEolrbLearn() {
     <div class="dbar"><button class="chip dchip" id="lplay">${learn.paused ? '▶ 全て再生' : '⏸ 全て停止'}</button></div>
     ${list.length ? '' : '<div class="card sub">条件に合うケースがありません。</div>'}
     ${pager('pgtop')}
-    <div class="lgrid">${items.map((c, i) => `<div class="lcell" data-i="${i}"><div class="lno"><span class="lttl"><b>${lrbTitle(c)}</b><small>${lrbLen(c, center)}手</small></span><span class="lmarks"><button class="lmemb lmk ${mem[c.id] ? 'on' : ''}" data-id="${c.id}" title="覚えた" aria-label="覚えた">⭕</button><button class="llrn lmk ${lrn[c.id] ? 'on' : ''}" data-id="${c.id}" title="覚え中" aria-label="覚え中">🔺</button></span></div><div class="lscene"></div><div class="lcap"></div>${lrbAltBtns(c, center)}</div>`).join('')}</div>
+    <div class="lgrid">${items.map((c, i) => `<div class="lcell" data-i="${i}"><div class="lno"><span class="lttl"><b>${lrbTitle(c)}</b><small>${lrbLen(c, center)}手</small></span><span class="lmarks"><button class="lmemb lmk ${mem[c.id] ? 'on' : ''}" data-id="${c.id}" title="覚えた" aria-label="覚えた">${ICON_MEM}</button><button class="llrn lmk ${lrn[c.id] ? 'on' : ''}" data-id="${c.id}" title="覚え中" aria-label="覚え中">${ICON_LRN}</button></span></div><div class="lscene"></div><div class="lcap"></div>${lrbAltBtns(c, center)}</div>`).join('')}</div>
     ${pager('pgbot')}
     <div class="sub" style="text-align:center;margin-top:6px">キューブをタップすると詳しく見られます。<span class="kbdnote"><br>キーボード: I J K L(矢印)で選ぶ、Enter で開く、M で覚えた、N で覚え中、, . でページ</span></div>`;
   app.querySelector('#lclose').onclick = () => { closeLearnState(); render(); };
@@ -2117,7 +2120,7 @@ function renderEolrbDetail() {
     <div class="lscr"><span class="sub">スクランブル(完成状態から)</span> <span class="mono" id="lscr"></span></div>
     <div class="pager"><button id="lprev" ${idx ? '' : 'disabled'}>‹ 前のケース</button><button id="lnext" ${idx < list.length - 1 ? '' : 'disabled'}>次のケース ›</button></div>
     </div><div class="wside">
-    <div class="lmarkrow"><button class="btn ${mem[c.id] ? 'primary' : ''}" id="lmem">⭕ 覚えた${mem[c.id] ? '' : '?'}<kbd class="kbd">M</kbd></button><button class="btn ${lrn[c.id] ? 'learning' : ''}" id="llrn">🔺 覚え中${lrn[c.id] ? '' : '?'}<kbd class="kbd">N</kbd></button></div>
+    <div class="lmarkrow"><button class="lmbig mem ${mem[c.id] ? 'on' : ''}" id="lmem">${ICON_MEM}<span>覚えた</span><kbd class="kbd">M</kbd></button><button class="lmbig lrn ${lrn[c.id] ? 'on' : ''}" id="llrn">${ICON_LRN}<span>覚え中</span><kbd class="kbd">N</kbd></button></div>
     <div class="lcur"><span class="sub">表示中の手順</span><span class="mono" id="lcur"></span></div><div class="feedback">${lseEoTable(p)}<div class="animhint">キューブをタップすると、途中なら最初の局面に戻して停止、最初の局面なら再生、右の余白で1手進む、左の余白で1手戻る。表の手順をタップするとその手順を再生し、一覧にもその手順を表示します(次回以降も)。キーボード: I K(上下キー)で表の手順を選んで Enter で切替、J L(左右キー)で前後のケース、M で覚えた、N で覚え中、BS で一覧へ、スペースで停止/再生、, . で1手戻る/進む</div></div>
     <button class="btn primary" id="lpractice" style="margin-top:12px">このケースを練習<small>手順入力で、このケースだけをくり返し出題します(AUFとセンターU/Dはランダム)</small></button>
     <button class="btn" id="lpraclrn" style="margin-top:8px" ${lrnIds.length ? '' : 'disabled'}>覚え中のケースを練習<small>${lrnIds.length ? `覚え中の${lrnIds.length}ケースからランダムに出題します` : 'まだ覚え中のケースがありません'}</small></button>
