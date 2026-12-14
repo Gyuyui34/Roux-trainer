@@ -1,5 +1,5 @@
 // オフライン用キャッシュ。ファイルを更新したら VERSION を上げる
-const VERSION = 'full-v105'; // 旧版(全機能)。新しい版(ルート)のキャッシュは消さない
+const VERSION = 'full-v106'; // 旧版(全機能)。新しい版(ルート)のキャッシュは消さない
 const FILES = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest',
   'js/app.js', 'js/store.js', 'js/merge.js', 'js/sync.js', 'js/fx.js', 'js/drills.js', 'js/cmll.js', 'js/cube.js', 'js/solver.js', 'js/view3d.js', 'js/player.js', 'js/lse.js',

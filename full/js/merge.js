@@ -157,6 +157,10 @@ export function merge(base, local, remote, { addDays, dailyGoal = 20 } = {}) {
   out.badges = eachKey(b.badges, l.badges, r.badges, (bv, lv, rv) => Math.min(lv ?? Infinity, rv ?? Infinity), { keepDeleted: true });
   out.eolrbMem = marks(b.eolrbMem, l.eolrbMem, r.eolrbMem);
   out.afterMem = marks(b.afterMem, l.afterMem, r.afterMem);
+  out.eolrbLearning = marks(b.eolrbLearning, l.eolrbLearning, r.eolrbLearning);
+  // 覚えた と 覚え中 は両方は付かない: 両方付いたら新しく付けた方を残す
+  for (const id of Object.keys(out.eolrbLearning)) if (out.eolrbMem[id] != null) { if (out.eolrbMem[id] >= out.eolrbLearning[id]) delete out.eolrbLearning[id]; else delete out.eolrbMem[id]; }
+  if (!Object.keys(out.eolrbLearning).length) delete out.eolrbLearning;
   // 学習ごとに最後に開いた詳細のケース { [学習]: { id, at } }: 新しく開いた方を採る
   out.learnLast = eachKey(b.learnLast, l.learnLast, r.learnLast, (bv, lv, rv) => ((lv?.at || 0) >= (rv?.at || 0) ? lv ?? rv : rv), { keepDeleted: true });
   if (!Object.keys(out.learnLast).length) delete out.learnLast;

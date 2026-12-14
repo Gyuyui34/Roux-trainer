@@ -1930,7 +1930,7 @@ function renderCmllDetail() {
 // 悪いエッジの数 → UL・UR の位置 → 最短手数 の順に 12 個ずつ並べ、QSTM 最短の手順で揃うアニメーションを流す。
 // ケースごとに「覚えた」の印を付けられる(S.eolrbMem)。タップで詳細
 const LRB_COUNTS = [0, 2, 4, 6];
-const LRB_MEM = { all: '全部', todo: 'まだ覚えていない', done: '覚えた' };
+const LRB_MEM = { all: '全部', todo: 'まだ覚えていない', learning: '覚え中', done: '覚えた' };
 const eolrbCaseNo = (id) => (eolrbCases().find((c) => c.id === id) || {}).no;
 const lrbLearn = (cfg) => ({
   counts: Array.isArray(cfg.lrbLCounts) && cfg.lrbLCounts.length ? cfg.lrbLCounts : [...LRB_COUNTS],
@@ -1939,8 +1939,10 @@ const lrbLearn = (cfg) => ({
   sort: cfg.lrbLSort === 'len' ? 'len' : 'std', // 並び順: std=悪い数→UL/UR位置→最短、len=手数の短い順(ユーザー要望 2026-12-14)
 });
 function eolrbLearnList(cfg) {
-  const o = lrbLearn(cfg), mem = S.eolrbMem();
-  const list = eolrbCases().filter((c) => o.counts.includes(c.bad) && (o.mem === 'all' || (o.mem === 'done') === !!mem[c.id]));
+  const o = lrbLearn(cfg), mem = S.eolrbMem(), lrn = S.eolrbLearning();
+  // まだ覚えていない = 覚えたの印がない(覚え中も入る)、覚え中 = 覚え中の印だけ
+  const okMem = (id) => (o.mem === 'all' ? true : o.mem === 'learning' ? !!lrn[id] : (o.mem === 'done') === !!mem[id]);
+  const list = eolrbCases().filter((c) => o.counts.includes(c.bad) && okMem(c.id));
   // 手数の短い順: 一覧に出している形(センターU/D)の最短手数。同じ手数ならいつもの順
   if (o.sort === 'len') list.sort((p, q) => lrbLen(p, o.center) - lrbLen(q, o.center));
   return list;
@@ -2004,7 +2006,7 @@ function renderEolrbLearn() {
   if (learn.detail != null) { renderEolrbDetail(); return; }
   const { cfg, list } = learn;
   const center = lrbLearn(cfg).center;
-  const mem = S.eolrbMem();
+  const mem = S.eolrbMem(), lrn = S.eolrbLearning();
   const pages = Math.max(1, Math.ceil(list.length / LEARN_PER));
   learn.page = Math.max(0, Math.min(learn.page || 0, pages - 1));
   const start = learn.page * LEARN_PER;
@@ -2019,18 +2021,22 @@ function renderEolrbLearn() {
     <div class="dbar"><button class="chip dchip" id="lplay">${learn.paused ? '▶ 全て再生' : '⏸ 全て停止'}</button></div>
     ${list.length ? '' : '<div class="card sub">条件に合うケースがありません。</div>'}
     ${pager('pgtop')}
-    <div class="lgrid">${items.map((c, i) => `<div class="lcell" data-i="${i}"><div class="lno"><span>${lrbTitle(c)} ・ ${lrbLen(c, center)}手</span><button class="lmemb ${mem[c.id] ? 'on' : ''}" data-id="${c.id}">${mem[c.id] ? '✓ 覚えた' : '覚えた?'}</button></div><div class="lscene"></div><div class="lcap"></div>${lrbAltBtns(c, center)}</div>`).join('')}</div>
+    <div class="lgrid">${items.map((c, i) => `<div class="lcell" data-i="${i}"><div class="lno"><span class="lttl"><b>${lrbTitle(c)}</b><small>${lrbLen(c, center)}手</small></span><span class="lmarks"><button class="lmemb lmk ${mem[c.id] ? 'on' : ''}" data-id="${c.id}" title="覚えた" aria-label="覚えた">⭕</button><button class="llrn lmk ${lrn[c.id] ? 'on' : ''}" data-id="${c.id}" title="覚え中" aria-label="覚え中">🔺</button></span></div><div class="lscene"></div><div class="lcap"></div>${lrbAltBtns(c, center)}</div>`).join('')}</div>
     ${pager('pgbot')}
-    <div class="sub" style="text-align:center;margin-top:6px">キューブをタップすると詳しく見られます。<span class="kbdnote"><br>キーボード: I J K L(矢印)で選ぶ、Enter で開く、M で覚えた、, . でページ</span></div>`;
+    <div class="sub" style="text-align:center;margin-top:6px">キューブをタップすると詳しく見られます。<span class="kbdnote"><br>キーボード: I J K L(矢印)で選ぶ、Enter で開く、M で覚えた、N で覚え中、, . でページ</span></div>`;
   app.querySelector('#lclose').onclick = () => { closeLearnState(); render(); };
-  // 一覧でも覚えた印を付け外しできる(ユーザー要望 2026-12-10)。画面は作り直さずボタンだけ変える
-  app.querySelectorAll('.lmemb').forEach((btn) => {
+  // 一覧でも ⭕覚えた / 🔺覚え中 の印を付け外しできる(ユーザー要望 2026-12-10, 12-14)。画面は作り直さずボタンだけ変える
+  const syncMarks = (cell, id) => {
+    cell.querySelector('.lmemb').classList.toggle('on', !!S.eolrbMem()[id]);
+    cell.querySelector('.llrn').classList.toggle('on', !!S.eolrbLearning()[id]);
+  };
+  app.querySelectorAll('.lmk').forEach((btn) => {
     btn.onclick = (e) => {
       e.stopPropagation();
-      const id = Number(btn.dataset.id), on = !S.eolrbMem()[id];
-      S.setEolrbMem(id, on);
-      btn.classList.toggle('on', on);
-      btn.textContent = on ? '✓ 覚えた' : '覚えた?';
+      const id = Number(btn.dataset.id);
+      if (btn.classList.contains('lmemb')) S.setEolrbMem(id, !S.eolrbMem()[id]);
+      else S.setEolrbLearning(id, !S.eolrbLearning()[id]);
+      syncMarks(btn.closest('.lcell'), id);
     };
   });
   app.querySelectorAll('.pager').forEach((el) => {
@@ -2096,8 +2102,9 @@ function renderEolrbDetail() {
   const c = list[idx];
   const center = learn.center || lrbLearn(cfg).center;
   const p = eolrbCaseProblem(c.id, center);
-  const mem = S.eolrbMem();
+  const mem = S.eolrbMem(), lrn = S.eolrbLearning();
   const memIds = eolrbCases().filter((x) => mem[x.id]).map((x) => x.id);
+  const lrnIds = eolrbCases().filter((x) => lrn[x.id]).map((x) => x.id);
   app.innerHTML = `
     <div class="quiz-top">
       <button class="x" id="lback" aria-label="一覧へ">‹</button>
@@ -2110,9 +2117,10 @@ function renderEolrbDetail() {
     <div class="lscr"><span class="sub">スクランブル(完成状態から)</span> <span class="mono" id="lscr"></span></div>
     <div class="pager"><button id="lprev" ${idx ? '' : 'disabled'}>‹ 前のケース</button><button id="lnext" ${idx < list.length - 1 ? '' : 'disabled'}>次のケース ›</button></div>
     </div><div class="wside">
-    <button class="btn ${mem[c.id] ? 'primary' : ''}" id="lmem" style="margin:0 0 12px;padding:11px;font-size:15px">${mem[c.id] ? '✓ 覚えた(タップで外す)' : '覚えた印を付ける'}</button>
-    <div class="lcur"><span class="sub">表示中の手順</span><span class="mono" id="lcur"></span></div><div class="feedback">${lseEoTable(p)}<div class="animhint">キューブをタップすると、途中なら最初の局面に戻して停止、最初の局面なら再生、右の余白で1手進む、左の余白で1手戻る。表の手順をタップするとその手順を再生し、一覧にもその手順を表示します(次回以降も)。キーボード: I K(上下キー)で表の手順を選んで Enter で切替、J L(左右キー)で前後のケース、M で覚えた、BS で一覧へ、スペースで停止/再生、, . で1手戻る/進む</div></div>
+    <div class="lmarkrow"><button class="btn ${mem[c.id] ? 'primary' : ''}" id="lmem">⭕ 覚えた${mem[c.id] ? '' : '?'}<kbd class="kbd">M</kbd></button><button class="btn ${lrn[c.id] ? 'learning' : ''}" id="llrn">🔺 覚え中${lrn[c.id] ? '' : '?'}<kbd class="kbd">N</kbd></button></div>
+    <div class="lcur"><span class="sub">表示中の手順</span><span class="mono" id="lcur"></span></div><div class="feedback">${lseEoTable(p)}<div class="animhint">キューブをタップすると、途中なら最初の局面に戻して停止、最初の局面なら再生、右の余白で1手進む、左の余白で1手戻る。表の手順をタップするとその手順を再生し、一覧にもその手順を表示します(次回以降も)。キーボード: I K(上下キー)で表の手順を選んで Enter で切替、J L(左右キー)で前後のケース、M で覚えた、N で覚え中、BS で一覧へ、スペースで停止/再生、, . で1手戻る/進む</div></div>
     <button class="btn primary" id="lpractice" style="margin-top:12px">このケースを練習<small>手順入力で、このケースだけをくり返し出題します(AUFとセンターU/Dはランダム)</small></button>
+    <button class="btn" id="lpraclrn" style="margin-top:8px" ${lrnIds.length ? '' : 'disabled'}>覚え中のケースを練習<small>${lrnIds.length ? `覚え中の${lrnIds.length}ケースからランダムに出題します` : 'まだ覚え中のケースがありません'}</small></button>
     <button class="btn" id="lpracmem" style="margin-top:8px" ${memIds.length ? '' : 'disabled'}>覚えたケースを練習<small>${memIds.length ? `覚えた${memIds.length}ケースからランダムに出題します` : 'まだ覚えたケースがありません'}</small></button>
     </div></div>`;
   const sceneEl = app.querySelector('#lscene');
@@ -2138,12 +2146,14 @@ function renderEolrbDetail() {
   const go = (d) => { learn.detail = idx + d; render(); window.scrollTo(0, 0); };
   app.querySelectorAll('[data-c]').forEach((b) => { b.onclick = () => { learn.center = b.dataset.c; render(); }; });
   app.querySelector('#lmem').onclick = () => { S.setEolrbMem(c.id, !mem[c.id]); render(); };
+  app.querySelector('#llrn').onclick = () => { S.setEolrbLearning(c.id, !lrn[c.id]); render(); };
   app.querySelector('#lback').onclick = () => { learn.page = Math.floor(idx / LEARN_PER); learn.detail = null; learn.detailStop = undefined; learn.center = null; render(); };
   app.querySelector('#lprev').onclick = () => go(-1);
   app.querySelector('#lnext').onclick = () => go(1);
   const practice = (ids) => { stopLearnPlayers(); startQuiz('practice', { ...cfg, menu: 'eolrb', lrbCases: ids }); };
   app.querySelector('#lpractice').onclick = () => practice([c.id]);
   app.querySelector('#lpracmem').onclick = () => { if (memIds.length) practice(memIds); };
+  app.querySelector('#lpraclrn').onclick = () => { if (lrnIds.length) practice(lrnIds); };
 }
 
 // ---------------- 学習: CMLL後のAUF ケース一覧 ----------------
@@ -3025,6 +3035,7 @@ function learnKey(k) {
     if (dir === 'right') return pressClick(q('#lnext'));
     if (dir === 'up' || dir === 'down') return pickRowKey(dir === 'down' ? 1 : -1);
     if (kl === 'm') return pressClick(q('#lmem'));
+    if (kl === 'n') return pressClick(q('#llrn'));
     if (k === 'Enter') return pickRowEnter();
     if (k === ',' || k === '<' || k === '.' || k === '>') return stepPlayKey(k === ',' || k === '<' ? -1 : 1);
     if (k === ' ') return togglePlayKey();
@@ -3046,11 +3057,11 @@ function learnKey(k) {
   if (!cells.length) return dir === 'up' || dir === 'down' ? pickRowKey(dir === 'down' ? 1 : -1) : k === 'Enter' ? pickRowEnter() : false; // SB 検索の解答表
   const idxs = cells.map(cellIdx);
   let pos = idxs.indexOf(learn.sel);
-  if (kl === 'm' || k === 'Enter') {
+  if (kl === 'm' || kl === 'n' || k === 'Enter') {
     if (pos < 0) return false;
     const el = cells[pos];
     if (k === 'Enter') { learn.detail = learn.sel; render(); window.scrollTo(0, 0); return true; }
-    return pressClick(el.querySelector('.lmemb'));
+    return pressClick(el.querySelector(kl === 'n' ? '.llrn' : '.lmemb'));
   }
   if (!dir) return false;
   if (pos < 0) { learn.sel = idxs[0]; markSel(); return true; } // 最初の一押しは先頭を選ぶだけ

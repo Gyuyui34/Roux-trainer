@@ -365,7 +365,15 @@ export function resetAll(everywhere = false) {
 export const eolrbMem = () => (data.eolrbMem ||= {});
 export function setEolrbMem(id, on) {
   const m = eolrbMem();
-  if (on) m[id] = Date.now(); else delete m[id];
+  if (on) { m[id] = Date.now(); delete eolrbLearning()[id]; } else delete m[id];
+  save();
+}
+// 覚え中の印(ユーザー要望 2026-12-14)。覚えた と 覚え中 はどちらか一方だけ
+// eolrbLearning[ケース id] = 印を付けた時刻
+export const eolrbLearning = () => (data.eolrbLearning ||= {});
+export function setEolrbLearning(id, on) {
+  const m = eolrbLearning();
+  if (on) { m[id] = Date.now(); delete eolrbMem()[id]; } else delete m[id];
   save();
 }
 
