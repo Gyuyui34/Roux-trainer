@@ -1075,6 +1075,7 @@ function settle(ok, rect, wrongMsg) {
     ${autoNext || p.eoAnswers ? '' : '<button class="btn primary" id="next" style="width:auto;padding:12px 22px;margin:0">次へ<kbd class="kbd">Enter</kbd></button>'}</div>
     ${p.lseEo ? lseEoTable(p) : p.sbSols ? sbTable(p) : ''}
     ${anim ? '<div class="animhint">キューブをタップすると、途中なら最初の局面に戻して停止、最初の局面なら再生、右の余白で1手進む、左の余白で1手戻る</div>' : ''}
+    ${p.eolrb && p.lrbCaseId != null ? '<div class="animhint">表の手順をタップすると、このケースの一覧で表示する手順になります(<M,U> の手順は「選んだ手順だけ正解」のときの正解の手順にもなります)</div>' : ''}
     <details class="scr"><summary>この盤面の作り方(スクランブル)</summary><div class="mono">${esc(anim ? u2p(p.scramble) : p.scramble)}</div></details>`;
   if (autoNext) {
     setTimeout(() => { if (quiz && !modalQueue.length) nextProblem(); else if (quiz) afterModals(nextProblem); }, p.eoAnswers ? 1600 : p.solveCube ? 1500 : 800);
@@ -1092,9 +1093,38 @@ function settle(ok, rect, wrongMsg) {
   }
   // SB・LSE EO: 表の最初の手順を自動で流す。表の手順をタップするとその手順に切り替える
   if (anim) {
-    fb.querySelectorAll('.soltab tr[data-alg]').forEach((tr) => { tr.onclick = () => playAlg(tr.dataset.alg); });
+    fb.querySelectorAll('.soltab tr[data-alg]').forEach((tr) => { tr.onclick = () => { playAlg(tr.dataset.alg); if (p.eolrb && p.lrbCaseId != null) lrbPickFromQuiz(p, tr); }; });
+    if (p.eolrb && p.lrbCaseId != null) lrbMarkPicked(p);
     playAlg((fb.querySelector('.soltab tr.best[data-alg]') || fb.querySelector('.soltab tr[data-alg]')).dataset.alg);
   }
+}
+
+// EOLRb の解答画面: 選んでいる手順の行に印。行をタップすると、このケースの一覧の表示手順(<M,U> の行なら正解の手順も)にする(ユーザー要望 2026-12-14)
+function lrbRepList(rep, k) { return k === 'mu' ? rep.lseSols : (rep[k] ? rep[k].sols : []); }
+function lrbMarkPicked(p) {
+  const key = lrbPickKey(p.lrbCaseId, p.lrbCenter), pick = S.eolrbPick()[key] || {};
+  const rep = eolrbCaseProblem(p.lrbCaseId, p.lrbCenter);
+  const shown = lrbMode(rep, key);
+  const bodyOf = (k) => { const list = lrbRepList(rep, k); return lrbBody(list.includes(pick[k]) ? pick[k] : list[0] || ''); };
+  const bodies = {};
+  app.querySelectorAll('.soltab tr[data-alg]').forEach((tr) => {
+    const k = tr.dataset.k || 'mu';
+    bodies[k] ??= bodyOf(k);
+    const on = lrbBody(tr.dataset.alg) === bodies[k];
+    tr.classList.toggle('picked', on);
+    const tags = on ? [k === shown ? '一覧' : '', k === 'mu' && S.get().settings.lrbStrict ? '正解' : ''].filter(Boolean) : [];
+    let tag = tr.querySelector('.ptag');
+    if (!tag) { tag = document.createElement('span'); tag.className = 'ptag'; tr.querySelector('.alg').appendChild(tag); }
+    tag.textContent = on ? `✓ 選択中${tags.length ? `(${tags.join('・')})` : ''}` : '';
+  });
+}
+function lrbPickFromQuiz(p, tr) {
+  const k = tr.dataset.k || 'mu';
+  const rep = eolrbCaseProblem(p.lrbCaseId, p.lrbCenter);
+  const repAlg = lrbRepList(rep, k).find((a) => lrbBody(a) === lrbBody(tr.dataset.alg));
+  if (!repAlg) return;
+  S.setEolrbPick(lrbPickKey(p.lrbCaseId, p.lrbCenter), k, repAlg);
+  lrbMarkPicked(p);
 }
 
 // 解答手順のアニメーション(player.js)。キューブ本体のタップで停止/再生(どちらも最初の盤面から)、左右の余白で 1 手ずつ
@@ -1332,6 +1362,28 @@ function solveReveal() {
   if (quiz && quiz.current === p && quiz.mode !== 'test') playAlg(p.revealAlg);
 }
 
+// EOLRb: 手順の「本体」= 最初の AUF(U の手)を除き、同じ層の続きをまとめた形(U2 と U2' は同じ)。選んだ手順との比較に使う
+function lrbBody(moves) {
+  const toks = (Array.isArray(moves) ? moves : String(moves).replace(/[()]/g, ' ').trim().split(/\s+/)).filter(Boolean);
+  let i = 0;
+  while (i < toks.length && toks[i][0] === 'U') i++;
+  const out = [];
+  const turns = (m) => (m.includes('2') ? 2 : m.endsWith("'") ? 3 : 1);
+  for (const m of toks.slice(i)) {
+    const last = out[out.length - 1];
+    if (last && last[0] === m[0]) last[1] = (last[1] + turns(m)) % 4;
+    else out.push([m[0], turns(m)]);
+  }
+  return out.filter((x) => x[1]).map(([f, t]) => f + ['', '', '2', "'"][t]).join(' ');
+}
+// このケース(とセンター)で選んでいる <M,U> の手順(なければ表の先頭)
+function lrbChosen(id, center) {
+  const rep = eolrbCaseProblem(id, center);
+  const a = (S.eolrbPick()[lrbPickKey(id, center)] || {}).mu;
+  return { rep, alg: rep.lseSols.includes(a) ? a : rep.lseSols[0] };
+}
+const lrbStrictOn = (p) => !!(S.get().settings.lrbStrict && p.eolrb && p.lrbCaseId != null);
+
 // SB 手順入力: 入力した手順で square が揃えば正解
 function answerSeq(btn) {
   if (!quiz || quiz.answered) return;
@@ -1341,11 +1393,14 @@ function answerSeq(btn) {
   if (p.lseEo) {
     // LSE EO は QSTM で最短なら正解
     const done = lseSolves(p, quiz.seq);
-    const ok = done && lseQ(p, mergeMoves(quiz.seq)) <= p.optQ;
+    const shortest = done && lseQ(p, mergeMoves(quiz.seq)) <= p.optQ;
+    // 「選んだ手順だけ正解」: 最短でも、このケースで選んでいる手順と違えば不正解(ユーザー要望 2026-12-14)
+    const other = shortest && lrbStrictOn(p) && lrbBody(quiz.seq) !== lrbBody(lrbChosen(p.lrbCaseId, p.lrbCenter).alg);
+    const ok = shortest && !other;
     quiz.okVia = '';
     app.querySelector('#seq').classList.add(ok ? 'correct' : 'wrong');
     hidePad();
-    settle(ok, btn.getBoundingClientRect(), done ? '揃いましたが最短ではありません' : p.eolrb ? 'EOLRbが揃っていません' : p.eolr ? 'EOLRが揃っていません' : 'EOとセンターが揃っていません');
+    settle(ok, btn.getBoundingClientRect(), other ? '最短ですが、選んだ手順と違います' : done ? '揃いましたが最短ではありません' : p.eolrb ? 'EOLRbが揃っていません' : p.eolr ? 'EOLRが揃っていません' : 'EOとセンターが揃っていません');
     return;
   }
   // STM・QSTM のどちらかで最短なら正解。揃っていても両方で手数が多ければ不正解
@@ -1994,6 +2049,9 @@ function eolrbLearnOpts(cfg) {
       <div class="chips" id="lrbcenter">${chip('c', 'u', o.center === 'u', 'U面')}${chip('c', 'd', o.center === 'd', 'D面')}</div></div>
     <div class="opt"><span class="sub">並び順</span>
       <div class="chips" id="lrbsort">${chip('s', 'std', o.sort === 'std', '悪いエッジの数の順')}${chip('s', 'len', o.sort === 'len', '手数の短い順')}</div></div>
+    <div class="opt"><span class="sub">練習の正解(手順入力)</span>
+      <div class="chips" id="lrbstrict">${chip('st', 'off', !st.lrbStrict, '最短ならどの手順でも')}${chip('st', 'on', !!st.lrbStrict, '選んだ手順だけ')}</div>
+      ${st.lrbStrict ? '<div class="sub">ケースごとに選んだ <M,U> の手順(詳細の表や練習の解答画面で、行をタップして選びます。選んでいなければ表の一番上)と同じ手順だけを正解にします。最初の AUF と、U2・U2\' の向きは問いません。</div>' : ''}</div>
     <div class="opt"><span class="sub">印の自動切替(覚え中 → 覚えた、覚えた → 覚え中)</span>
       <div class="chips" id="lrbauto">${chip('auto', 'on', st.lrbAutoOn !== false, 'する')}${chip('auto', 'off', st.lrbAutoOn === false, 'しない')}</div>
       ${st.lrbAutoOn === false ? '' : `<div class="autoopts">
@@ -2023,6 +2081,7 @@ function bindEolrbLearnOpts(cfg, update) {
   // 印の自動切替の設定(記録と一緒に保存・同期)
   const setAuto = (patch) => { S.updateSettings(patch); render(); };
   const onChip = (sel, attr, f) => { const el = $(sel); if (el) el.onclick = (e) => { const b = e.target.closest(`[data-${attr}]`); if (b) f(b.dataset[attr]); }; };
+  onChip('#lrbstrict', 'st', (v) => setAuto({ lrbStrict: v === 'on' }));
   onChip('#lrbauto', 'auto', (v) => setAuto({ lrbAutoOn: v === 'on' }));
   onChip('#lrban', 'n', (v) => setAuto({ lrbAutoN: Number(v) }));
   onChip('#lrbdays', 'd', (v) => setAuto({ lrbAutoDays: Number(v) }));
@@ -2036,13 +2095,15 @@ const lrbTitle = (c) => `No.${c.no}`;
 // 一覧で表示する種類と、種類ごとに選んだ手順はケースごとに保存する(S.eolrbPick、ユーザー要望 2026-12-12)。
 // 詳細の表で手順をタップすると、その種類のその手順が一覧の表示になる。一覧のボタンはその種類で選んだ手順を出す
 const LRB_ALTS = [['rr', 'r・R'], ['rf', 'F 込み'], ['rw', 'f 込み']];
+// 手順の選択はケースとセンター(U面/D面)ごと。U面は従来どおりケース id、D面は 'id d'(ユーザー要望 2026-12-14)
+const lrbPickKey = (id, center) => (center === 'd' ? `${id}d` : String(id));
 const lrbMode = (p, id) => { const m = (S.eolrbPick()[id] || {}).m; return m && m !== 'mu' && p[m] ? m : 'mu'; };
 const lrbAltAlg = (p, id) => {
   const m = lrbMode(p, id), list = m === 'mu' ? p.lseSols : p[m].sols, a = (S.eolrbPick()[id] || {})[m];
   return list.includes(a) ? a : list[0];
 };
 const lrbAltBtns = (c, center) => {
-  const p = eolrbCaseProblem(c.id, center), on = lrbMode(p, c.id);
+  const p = eolrbCaseProblem(c.id, center), on = lrbMode(p, lrbPickKey(c.id, center));
   const bs = LRB_ALTS.filter(([k]) => p[k]).map(([k, n]) => `<button class="lrrb ${k} ${on === k ? 'on' : ''}" data-m="${k}">${n}で ${p[k].q}手</button>`);
   return bs.length ? `<div class="lrrbs">${bs.join('')}</div>` : '';
 };
@@ -2095,7 +2156,7 @@ function renderEolrbLearn() {
     const p = eolrbCaseProblem(c.id, center);
     const view = newLearnView(cells[i].querySelector('.lscene'), 0.5);
     view.setHints(LRB_HINTS(p.colors));
-    const pl = new Player(view, { sound: false, label: cells[i].querySelector('.lcap') }).load(p.colors, p.highlight, lrbAltAlg(p, c.id));
+    const pl = new Player(view, { sound: false, label: cells[i].querySelector('.lcap') }).load(p.colors, p.highlight, lrbAltAlg(p, lrbPickKey(c.id, center)));
     pl.paused = true;
     learnPlayers.push(pl);
     entries.set(cells[i], pl);
@@ -2104,11 +2165,12 @@ function renderEolrbLearn() {
       rb.onclick = (e) => {
         e.stopPropagation();
         const k = rb.dataset.m;
-        S.setEolrbPick(c.id, lrbMode(p, c.id) === k ? 'mu' : k);
-        cells[i].querySelectorAll('.lrrb').forEach((b) => b.classList.toggle('on', lrbMode(p, c.id) === b.dataset.m));
+        const pk = lrbPickKey(c.id, center);
+        S.setEolrbPick(pk, lrbMode(p, pk) === k ? 'mu' : k);
+        cells[i].querySelectorAll('.lrrb').forEach((b) => b.classList.toggle('on', lrbMode(p, pk) === b.dataset.m));
         const wasOn = !pl.paused;
         pl.pause();
-        pl.load(p.colors, p.highlight, lrbAltAlg(p, c.id));
+        pl.load(p.colors, p.highlight, lrbAltAlg(p, lrbPickKey(c.id, center)));
         pl.paused = true;
         if (wasOn) pl.resume();
       };
@@ -2187,9 +2249,9 @@ function renderEolrbDetail() {
     detailPlay(pl, view);
   };
   // 表の手順をタップすると、その手順を一覧に表示する手順にする(次回以降も、ユーザー要望 2026-12-12)
-  app.querySelectorAll('.soltab tr[data-alg]').forEach((tr) => { tr.onclick = () => { S.setEolrbPick(c.id, tr.dataset.k, tr.dataset.alg); play(tr.dataset.alg); }; });
+  app.querySelectorAll('.soltab tr[data-alg]').forEach((tr) => { tr.onclick = () => { S.setEolrbPick(lrbPickKey(c.id, center), tr.dataset.k, tr.dataset.alg); play(tr.dataset.alg); }; });
   // 一覧で r・R / F 込みに切り替えていたケースは、その手順から再生する
-  play(lrbAltAlg(p, c.id));
+  play(lrbAltAlg(p, lrbPickKey(c.id, center)));
   const go = (d) => { learn.detail = idx + d; render(); window.scrollTo(0, 0); };
   app.querySelectorAll('[data-c]').forEach((b) => { b.onclick = () => { learn.center = b.dataset.c; render(); }; });
   app.querySelector('#lmem').onclick = () => { S.setEolrbMem(c.id, !mem[c.id]); render(); };

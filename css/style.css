@@ -564,3 +564,7 @@ tr.total td { border-top: 1px solid var(--line); }
 .pdots { display: inline-flex; gap: 3px; }
 .pdots i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid #ff9f43; opacity: .6; }
 .pdots i.on { background: #ff9f43; opacity: 1; }
+/* EOLRb 解答画面: 選んでいる手順の行 */
+.soltab tr.picked td.alg { box-shadow: inset 3px 0 0 #2fd27a; }
+.ptag { display: block; margin-top: 2px; font: 700 11px system-ui, sans-serif; color: #2fd27a; white-space: nowrap; }
+.ptag:empty { display: none; }
