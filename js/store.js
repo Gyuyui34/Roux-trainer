@@ -396,6 +396,25 @@ export function recordEolrbCase(id, ok, ms) {
   save();
   return change;
 }
+// 自動切替までの進み具合(解答画面に出す、ユーザー要望 2026-12-14)
+export function eolrbProgress(id) {
+  const st = data.settings, arr = eolrbHist()[id] || [];
+  const mem = eolrbMem(), lrn = eolrbLearning();
+  if (lrn[id]) {
+    const n = st.lrbAutoN || 5, sec = st.lrbAutoSec > 0 ? st.lrbAutoSec : 0;
+    const good = (x) => x[1] && (!sec || (x[2] > 0 && x[2] <= sec * 1000));
+    let k = 0;
+    for (let i = arr.length - 1; i >= 0 && k < n && good(arr[i]); i--) k++;
+    const days = new Set(arr.slice(arr.length - k).map((x) => dayKey(new Date(x[0])))).size;
+    return { state: 'learning', auto: st.lrbAutoOn !== false, streak: k, n, days, needDays: st.lrbAutoDays || 1, sec };
+  }
+  if (mem[id]) {
+    let w = 0;
+    for (let i = arr.length - 1; i >= 0 && !arr[i][1] && arr[i][0] >= mem[id]; i--) w++;
+    return { state: 'done', auto: st.lrbAutoOn !== false, wrong: w, back: st.lrbAutoBack || 0 };
+  }
+  return null;
+}
 // 覚え中の印(ユーザー要望 2026-12-14)。覚えた と 覚え中 はどちらか一方だけ
 // eolrbLearning[ケース id] = 印を付けた時刻
 export const eolrbLearning = () => (data.eolrbLearning ||= {});

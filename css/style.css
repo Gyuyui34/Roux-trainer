@@ -555,3 +555,12 @@ tr.total td { border-top: 1px solid var(--line); }
 .autoopts { margin-top: 8px; display: grid; gap: 6px; }
 .autorow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .autorow > span { font-size: 13px; color: var(--sub); min-width: 7em; }
+/* 解答画面: EOLRb の覚え中・覚えたの進み具合 */
+.lprog { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin-top: 6px; font-size: 13px; font-weight: 700; }
+.lprog .mki { width: 15px; height: 15px; }
+.lprog.lrn .mki { color: #ff9f43; }
+.lprog.done .mki { color: #2fd27a; }
+.lprog .sub { font-weight: 600; font-size: 12px; }
+.pdots { display: inline-flex; gap: 3px; }
+.pdots i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid #ff9f43; opacity: .6; }
+.pdots i.on { background: #ff9f43; opacity: 1; }

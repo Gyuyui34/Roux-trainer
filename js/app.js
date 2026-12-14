@@ -999,6 +999,22 @@ function answer(i, btn, auf) {
 }
 
 // 判定後の共通処理(効果音・記録・XP・次の問題へ)
+// EOLRb: 覚え中・覚えたのケースの、自動切替までの進み具合(解答画面に 1 行)
+function lrbProgHtml(id, changed) {
+  const g = S.eolrbProgress(id);
+  if (!g) return '';
+  const no = (eolrbCases().find((c) => c.id === id) || {}).no;
+  if (changed === 'done') return `<div class="lprog done">${ICON_MEM}<span>No.${no} を「覚えた」にしました</span></div>`;
+  if (changed === 'learning') return `<div class="lprog lrn">${ICON_LRN}<span>No.${no} を「覚え中」に戻しました</span></div>`;
+  if (g.state === 'learning') {
+    if (!g.auto) return `<div class="lprog lrn">${ICON_LRN}<span>No.${no} 覚え中</span></div>`;
+    const dots = Array.from({ length: g.n }, (_, i) => `<i class="${i < g.streak ? 'on' : ''}"></i>`).join('');
+    const restDays = Math.max(0, g.needDays - g.days);
+    return `<div class="lprog lrn">${ICON_LRN}<span>No.${no} 覚え中 ・ ${g.streak}/${g.n}回 連続正解${g.sec ? `(${g.sec}秒以内)` : ''}</span><span class="pdots">${dots}</span><span class="sub">正解した日 ${g.days}/${g.needDays}日${restDays ? `(あと${restDays}日)` : ''}</span></div>`;
+  }
+  if (!g.auto || !g.back) return `<div class="lprog done">${ICON_MEM}<span>No.${no} 覚えた</span></div>`;
+  return `<div class="lprog done">${ICON_MEM}<span>No.${no} 覚えた</span>${g.wrong ? `<span class="sub">続けて不正解 ${g.wrong}/${g.back}回(あと${g.back - g.wrong}回で覚え中に戻ります)</span>` : ''}</div>`;
+}
 function settle(ok, rect, wrongMsg) {
   const p = quiz.current;
   const flash = document.createElement('div');
@@ -1020,9 +1036,11 @@ function settle(ok, rect, wrongMsg) {
     rateQ: quiz.cfg.caseNo != null || quiz.cfg.lrbCases ? null : rateQOf(ok || !p.hintOf ? p : p.hintOf),
   });
   if (rating) { quiz.rateDelta = (quiz.rateDelta || 0) + rating.delta; quiz.rateNow = rating.after; }
+  quiz.lrbProg = '';
   // EOLRb: ケースごとの記録と、覚え中⇔覚えたの自動切替(ヒント・答えを見た回は不正解扱い)
   if (p.eolrb && p.lrbCaseId != null && quiz.mode !== 'review') {
     const ch = S.recordEolrbCase(p.lrbCaseId, ok && !p.hintOf, performance.now() - quiz.shownT);
+    quiz.lrbProg = lrbProgHtml(p.lrbCaseId, ch);
     if (ch) {
       const no = (eolrbCases().find((c) => c.id === p.lrbCaseId) || {}).no;
       toast(ch === 'done' ? `○ No.${no} を「覚えた」にしました` : `△ No.${no} を「覚え中」に戻しました`);
@@ -1052,6 +1070,7 @@ function settle(ok, rect, wrongMsg) {
   if (anim) app.querySelector('#scene').classList.add('anim-view');
   fb.innerHTML = `<div class="row between"><div><div class="res ${ok ? 'ok' : 'ng'}">${ok ? (quiz.combo >= 3 ? `正解!🔥×${quiz.combo}` : '正解!') : wrongMsg}${ok && p.inputPad && quiz.okVia ? `<span class="via">${quiz.okVia}</span>` : ''}</div>
     ${p.inputPad && quiz.seq.length ? seqSummary(p) : ''}
+    ${quiz.lrbProg || ''}
     ${anim ? '' : `<div class="sub mono">${esc(p.explain)}</div>`}</div>
     ${autoNext || p.eoAnswers ? '' : '<button class="btn primary" id="next" style="width:auto;padding:12px 22px;margin:0">次へ<kbd class="kbd">Enter</kbd></button>'}</div>
     ${p.lseEo ? lseEoTable(p) : p.sbSols ? sbTable(p) : ''}
