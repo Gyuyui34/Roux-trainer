@@ -1075,7 +1075,7 @@ function settle(ok, rect, wrongMsg) {
     ${autoNext || p.eoAnswers ? '' : '<button class="btn primary" id="next" style="width:auto;padding:12px 22px;margin:0">次へ<kbd class="kbd">Enter</kbd></button>'}</div>
     ${p.lseEo ? lseEoTable(p) : p.sbSols ? sbTable(p) : ''}
     ${anim ? '<div class="animhint">キューブをタップすると、途中なら最初の局面に戻して停止、最初の局面なら再生、右の余白で1手進む、左の余白で1手戻る</div>' : ''}
-    ${p.eolrb && p.lrbCaseId != null ? '<div class="animhint">表の手順をタップすると、このケースの一覧で表示する手順になります(<M,U> の手順は「選んだ手順だけ正解」のときの正解の手順にもなります)</div>' : ''}
+    ${p.eolrb && p.lrbCaseId != null ? '<div class="animhint">表の手順をタップすると、このケースの一覧で表示する手順になります(&lt;M,U&gt; の手順は「選んだ手順だけ正解」のときの正解の手順にもなります)</div>' : ''}
     <details class="scr"><summary>この盤面の作り方(スクランブル)</summary><div class="mono">${esc(anim ? u2p(p.scramble) : p.scramble)}</div></details>`;
   if (autoNext) {
     setTimeout(() => { if (quiz && !modalQueue.length) nextProblem(); else if (quiz) afterModals(nextProblem); }, p.eoAnswers ? 1600 : p.solveCube ? 1500 : 800);
@@ -1365,16 +1365,15 @@ function solveReveal() {
 // EOLRb: 手順の「本体」= 最初の AUF(U の手)を除き、同じ層の続きをまとめた形(U2 と U2' は同じ)。選んだ手順との比較に使う
 function lrbBody(moves) {
   const toks = (Array.isArray(moves) ? moves : String(moves).replace(/[()]/g, ' ').trim().split(/\s+/)).filter(Boolean);
-  let i = 0;
-  while (i < toks.length && toks[i][0] === 'U') i++;
-  const out = [];
   const turns = (m) => (m.includes('2') ? 2 : m.endsWith("'") ? 3 : 1);
-  for (const m of toks.slice(i)) {
-    const last = out[out.length - 1];
-    if (last && last[0] === m[0]) last[1] = (last[1] + turns(m)) % 4;
-    else out.push([m[0], turns(m)]);
+  // 同じ層が続いたらまとめ、打ち消し合ったら消して前の手とまたまとめる(U U' や M M' をはさんだ入力も同じ手順として扱う)
+  const st = [];
+  for (const m of toks) {
+    const top = st[st.length - 1];
+    if (top && top[0] === m[0]) { top[1] = (top[1] + turns(m)) % 4; if (!top[1]) st.pop(); } else st.push([m[0], turns(m)]);
   }
-  return out.filter((x) => x[1]).map(([f, t]) => f + ['', '', '2', "'"][t]).join(' ');
+  while (st.length && st[0][0] === 'U') st.shift(); // 最初の AUF は問わない
+  return st.map(([f, t]) => f + ['', '', '2', "'"][t]).join(' ');
 }
 // このケース(とセンター)で選んでいる <M,U> の手順(なければ表の先頭)
 function lrbChosen(id, center) {
@@ -1395,12 +1394,13 @@ function answerSeq(btn) {
     const done = lseSolves(p, quiz.seq);
     const shortest = done && lseQ(p, mergeMoves(quiz.seq)) <= p.optQ;
     // 「選んだ手順だけ正解」: 最短でも、このケースで選んでいる手順と違えば不正解(ユーザー要望 2026-12-14)
-    const other = shortest && lrbStrictOn(p) && lrbBody(quiz.seq) !== lrbBody(lrbChosen(p.lrbCaseId, p.lrbCenter).alg);
+    const chosen = lrbStrictOn(p) ? lrbChosen(p.lrbCaseId, p.lrbCenter).alg : null;
+    const other = shortest && chosen != null && lrbBody(quiz.seq) !== lrbBody(chosen);
     const ok = shortest && !other;
     quiz.okVia = '';
     app.querySelector('#seq').classList.add(ok ? 'correct' : 'wrong');
     hidePad();
-    settle(ok, btn.getBoundingClientRect(), other ? '最短ですが、選んだ手順と違います' : done ? '揃いましたが最短ではありません' : p.eolrb ? 'EOLRbが揃っていません' : p.eolr ? 'EOLRが揃っていません' : 'EOとセンターが揃っていません');
+    settle(ok, btn.getBoundingClientRect(), other ? `最短ですが、選んだ手順(${u2p(lrbBody(chosen))})と違います` : done ? '揃いましたが最短ではありません' : p.eolrb ? 'EOLRbが揃っていません' : p.eolr ? 'EOLRが揃っていません' : 'EOとセンターが揃っていません');
     return;
   }
   // STM・QSTM のどちらかで最短なら正解。揃っていても両方で手数が多ければ不正解
@@ -2051,7 +2051,7 @@ function eolrbLearnOpts(cfg) {
       <div class="chips" id="lrbsort">${chip('s', 'std', o.sort === 'std', '悪いエッジの数の順')}${chip('s', 'len', o.sort === 'len', '手数の短い順')}</div></div>
     <div class="opt"><span class="sub">練習の正解(手順入力)</span>
       <div class="chips" id="lrbstrict">${chip('st', 'off', !st.lrbStrict, '最短ならどの手順でも')}${chip('st', 'on', !!st.lrbStrict, '選んだ手順だけ')}</div>
-      ${st.lrbStrict ? '<div class="sub">ケースごとに選んだ <M,U> の手順(詳細の表や練習の解答画面で、行をタップして選びます。選んでいなければ表の一番上)と同じ手順だけを正解にします。最初の AUF と、U2・U2\' の向きは問いません。</div>' : ''}</div>
+      ${st.lrbStrict ? '<div class="sub">ケースごとに選んだ &lt;M,U&gt; の手順(詳細の表や練習の解答画面で、行をタップして選びます。選んでいなければ表の一番上)と同じ手順だけを正解にします。最初の AUF と、U2・U2\' の向きは問いません。</div>' : ''}</div>
     <div class="opt"><span class="sub">印の自動切替(覚え中 → 覚えた、覚えた → 覚え中)</span>
       <div class="chips" id="lrbauto">${chip('auto', 'on', st.lrbAutoOn !== false, 'する')}${chip('auto', 'off', st.lrbAutoOn === false, 'しない')}</div>
       ${st.lrbAutoOn === false ? '' : `<div class="autoopts">
