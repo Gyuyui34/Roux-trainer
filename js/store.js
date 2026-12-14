@@ -4,6 +4,9 @@ const KEY = 'rouxTrainer.v1';
 
 export const DEFAULT_SETTINGS = {
   up: 'yellow', front: 'green', sound: true, dailyGoal: 20, autoNext: true, algSlot: 'two',
+  // EOLRb の印の自動切替(ユーザー承認 2026-12-14): 覚え中→覚えた = 直近 n 回すべて正解で、正解した日が days 日以上。
+  // sec > 0 なら n 回とも sec 秒以内。覚えた→覚え中 = back 回続けて不正解(0 でしない)
+  lrbAutoOn: true, lrbAutoN: 5, lrbAutoDays: 2, lrbAutoSec: 0, lrbAutoBack: 2,
 };
 
 function emptyData() {
@@ -367,6 +370,31 @@ export function setEolrbMem(id, on) {
   const m = eolrbMem();
   if (on) { m[id] = Date.now(); delete eolrbLearning()[id]; } else delete m[id];
   save();
+}
+// EOLRb のケースごとの解答記録 eolrbHist[id] = [[時刻, 正解なら1, ミリ秒]](直近 20 件)。印の自動切替に使う
+export const eolrbHist = () => (data.eolrbHist ||= {});
+export function recordEolrbCase(id, ok, ms) {
+  const arr = (eolrbHist()[id] ||= []);
+  const now = Date.now();
+  arr.push([now, ok ? 1 : 0, Math.round(ms || 0)]);
+  if (arr.length > 20) arr.splice(0, arr.length - 20);
+  const st = data.settings;
+  let change = null;
+  if (st.lrbAutoOn !== false) {
+    const mem = eolrbMem(), lrn = eolrbLearning();
+    if (lrn[id]) {
+      const n = st.lrbAutoN || 5, last = arr.slice(-n);
+      const days = new Set(last.map((x) => dayKey(new Date(x[0])))).size;
+      const fast = !(st.lrbAutoSec > 0) || last.every((x) => x[2] > 0 && x[2] <= st.lrbAutoSec * 1000);
+      if (last.length >= n && last.every((x) => x[1]) && days >= (st.lrbAutoDays || 1) && fast) { setEolrbMem(id, true); change = 'done'; }
+    } else if (mem[id] && st.lrbAutoBack > 0) {
+      // 覚えたにしてからの記録だけで数える
+      const k = st.lrbAutoBack, last = arr.filter((x) => x[0] >= mem[id]).slice(-k);
+      if (last.length >= k && last.every((x) => !x[1])) { setEolrbLearning(id, true); change = 'learning'; }
+    }
+  }
+  save();
+  return change;
 }
 // 覚え中の印(ユーザー要望 2026-12-14)。覚えた と 覚え中 はどちらか一方だけ
 // eolrbLearning[ケース id] = 印を付けた時刻

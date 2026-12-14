@@ -145,6 +145,15 @@ export const eolrbRF = (y) => altOf(EOLRB_F, y);
 // r・R・f を使うと r・R・F より短く揃うケース(2026-12-11 ユーザー指定、AUF を数えない数え方で 24 ケース)
 export const eolrbRW = (y) => altOf(EOLRB_FW, y);
 
+// 局面 → 学習一覧のケース番号(id)。U を回してコーナーを揃えた形の UL・UR の位置と 6 か所の向き。
+// センターが F/B 面(M ずれ)の局面はケースに当てはまらないので null
+function caseIdOf(y) {
+  let z = y;
+  for (let k = 0; k < 4 && (z & 3) !== 0; k++) z = step(z, 0);
+  const s = decR(z >> 2);
+  if (s.c % 2) return null;
+  return (s.perm.indexOf(UL) * 6 + s.perm.indexOf(UR)) * 64 + s.ori.reduce((v, o, i) => v | (o << i), 0);
+}
 function problemOf(y) {
   const s = decR(y >> 2), a = y & 3;
   const d = buildFree()[y]; // 最初の AUF は数えない
@@ -165,6 +174,7 @@ function problemOf(y) {
     prompt: `EOLRbを最短で揃える手順を入力(QSTM ${d}手、最初の AUF は数えない)`,
     caseKey: `QSTM${d}手`,
     badPos: EDGE_POS.filter((_, i) => bad[i]),
+    lrbCaseId: caseIdOf(y),
   };
 }
 

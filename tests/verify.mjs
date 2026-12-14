@@ -549,5 +549,15 @@ console.log('eoAction ok');
   }
   console.log('eolrb scramble ok', (lenSum / cnt).toFixed(1));
 }
+// EOLRb: 出題した局面から学習一覧のケース番号に戻せる(AUF・センターU/D がランダムでも)
+{
+  const B = await import('../js/eolrb.js');
+  const ids = new Set(B.eolrbCases().map((c) => c.id));
+  for (const c of B.eolrbCases()) for (const ce of ['u', 'd']) check(B.eolrbCaseProblem(c.id, ce).lrbCaseId === c.id, `lrbCaseId ${c.id} ${ce}`);
+  const some = B.eolrbCases().slice(0, 960).map((c) => c.id);
+  for (let i = 0; i < 300; i++) { const p = B.genEolrb({ by: 'cases', cases: [some[i % some.length]] }); check(!p || p.lrbCaseId === some[i % some.length], `genEolrb case ${some[i % some.length]}`); }
+  for (let i = 0; i < 200; i++) { const p = B.genEolrb({ by: 'len', len: 1 + (i % 12) }); if (p) check(p.lrbCaseId == null || ids.has(p.lrbCaseId), 'random case id'); }
+  console.log('lrbCaseId ok');
+}
 console.log(fail ? `${fail} failures` : 'all passed');
 process.exit(fail ? 1 : 0);

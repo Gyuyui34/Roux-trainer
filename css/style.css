@@ -552,3 +552,6 @@ tr.total td { border-top: 1px solid var(--line); }
 .lmbig .mki { width: 18px; height: 18px; }
 .lmbig.mem.on { background: #2fd27a; color: #06210f; box-shadow: 0 0 14px rgba(47, 210, 122, .35); }
 .lmbig.lrn.on { background: #ff9f43; color: #2a1300; box-shadow: 0 0 14px rgba(255, 159, 67, .35); }
+.autoopts { margin-top: 8px; display: grid; gap: 6px; }
+.autorow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.autorow > span { font-size: 13px; color: var(--sub); min-width: 7em; }

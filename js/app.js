@@ -1020,6 +1020,14 @@ function settle(ok, rect, wrongMsg) {
     rateQ: quiz.cfg.caseNo != null || quiz.cfg.lrbCases ? null : rateQOf(ok || !p.hintOf ? p : p.hintOf),
   });
   if (rating) { quiz.rateDelta = (quiz.rateDelta || 0) + rating.delta; quiz.rateNow = rating.after; }
+  // EOLRb: ケースごとの記録と、覚え中⇔覚えたの自動切替(ヒント・答えを見た回は不正解扱い)
+  if (p.eolrb && p.lrbCaseId != null && quiz.mode !== 'review') {
+    const ch = S.recordEolrbCase(p.lrbCaseId, ok && !p.hintOf, performance.now() - quiz.shownT);
+    if (ch) {
+      const no = (eolrbCases().find((c) => c.id === p.lrbCaseId) || {}).no;
+      toast(ch === 'done' ? `○ No.${no} を「覚えた」にしました` : `△ No.${no} を「覚え中」に戻しました`);
+    }
+  }
   quiz.xp += gained;
   if (quiz.mode === 'review' && ok) S.removeMistake(quiz.mistakesIds[quiz.idx]);
   const r = rect;
@@ -1955,6 +1963,7 @@ function eolrbLearnLabel(cfg) {
   return [o.counts.length === LRB_COUNTS.length ? '' : `悪い${o.counts.join('/')}個`, o.mem === 'all' ? '' : LRB_MEM[o.mem], `センター${o.center === 'd' ? 'D' : 'U'}面`, o.sort === 'len' ? '手数の短い順' : ''].filter(Boolean).join(' ・ ');
 }
 function eolrbLearnOpts(cfg) {
+  const st = S.get().settings;
   const o = lrbLearn(cfg), mem = S.eolrbMem();
   const nMem = eolrbCases().filter((c) => mem[c.id]).length;
   const chip = (attr, v, on, label) => `<button class="chip ${on ? 'on' : ''}" data-${attr}="${v}">${label}</button>`;
@@ -1966,6 +1975,14 @@ function eolrbLearnOpts(cfg) {
       <div class="chips" id="lrbcenter">${chip('c', 'u', o.center === 'u', 'U面')}${chip('c', 'd', o.center === 'd', 'D面')}</div></div>
     <div class="opt"><span class="sub">並び順</span>
       <div class="chips" id="lrbsort">${chip('s', 'std', o.sort === 'std', '悪いエッジの数の順')}${chip('s', 'len', o.sort === 'len', '手数の短い順')}</div></div>
+    <div class="opt"><span class="sub">印の自動切替(覚え中 → 覚えた、覚えた → 覚え中)</span>
+      <div class="chips" id="lrbauto">${chip('auto', 'on', st.lrbAutoOn !== false, 'する')}${chip('auto', 'off', st.lrbAutoOn === false, 'しない')}</div>
+      ${st.lrbAutoOn === false ? '' : `<div class="autoopts">
+      <div class="autorow"><span>続けて正解</span><div class="chips" id="lrban">${[3, 5, 7, 10].map((n) => chip('n', n, st.lrbAutoN === n, `${n}回`)).join('')}</div></div>
+      <div class="autorow"><span>正解した日</span><div class="chips" id="lrbdays">${[1, 2, 3].map((n) => chip('d', n, st.lrbAutoDays === n, `${n}日以上`)).join('')}</div></div>
+      <div class="autorow"><span>タイム</span><div class="chips" id="lrbsec">${[0, 2, 3, 5].map((n) => chip('sec', n, (st.lrbAutoSec || 0) === n, n ? `${n}秒以内` : '問わない')).join('')}</div></div>
+      <div class="autorow"><span>覚え中に戻す</span><div class="chips" id="lrbback">${[0, 2, 3].map((n) => chip('b', n, st.lrbAutoBack === n, n ? `${n}回続けて不正解` : '戻さない')).join('')}</div></div>
+      <div class="sub">覚え中のケースは、直近${st.lrbAutoN}回がすべて正解で、正解した日が${st.lrbAutoDays}日以上${st.lrbAutoSec ? `、どれも${st.lrbAutoSec}秒以内` : ''}になると「覚えた」になります。${st.lrbAutoBack ? `覚えたケースを${st.lrbAutoBack}回続けて間違えると「覚え中」に戻ります。` : ''}答えを見た回は不正解として数えます。</div></div>`}</div>
     <div class="sub">表示するケース: ${eolrbLearnList(cfg).length}ケース ・ 覚えた ${nMem} / ${eolrbCases().length}ケース</div>
     <div class="sub desc">EOLRbの全960ケースを並べ、QSTM最短の手順で揃うアニメーションを流します。最初にUを回すだけの違い(AUF)と、U面センターがU面かD面かは同じケースにまとめ、コーナーが揃った向きで表示します。並び順は 悪いエッジの数 → UL・URの位置 → 最短手数 です(『手数の短い順』にすると最短手数の順、同じ手数ならこの順)。ケースをタップすると解答例を詳しく見られ、「覚えた」の印を付けたり、そのケースを練習したりできます。</div>`;
 }
@@ -1984,6 +2001,14 @@ function bindEolrbLearnOpts(cfg, update) {
   $('#lrbmem').onclick = (e) => { const b = e.target.closest('[data-mem]'); if (b) update({ lrbLMem: b.dataset.mem }); };
   $('#lrbcenter').onclick = (e) => { const b = e.target.closest('[data-c]'); if (b) update({ lrbLCenter: b.dataset.c }); };
   $('#lrbsort').onclick = (e) => { const b = e.target.closest('[data-s]'); if (b) update({ lrbLSort: b.dataset.s }); };
+  // 印の自動切替の設定(記録と一緒に保存・同期)
+  const setAuto = (patch) => { S.updateSettings(patch); render(); };
+  const onChip = (sel, attr, f) => { const el = $(sel); if (el) el.onclick = (e) => { const b = e.target.closest(`[data-${attr}]`); if (b) f(b.dataset[attr]); }; };
+  onChip('#lrbauto', 'auto', (v) => setAuto({ lrbAutoOn: v === 'on' }));
+  onChip('#lrban', 'n', (v) => setAuto({ lrbAutoN: Number(v) }));
+  onChip('#lrbdays', 'd', (v) => setAuto({ lrbAutoDays: Number(v) }));
+  onChip('#lrbsec', 'sec', (v) => setAuto({ lrbAutoSec: Number(v) }));
+  onChip('#lrbback', 'b', (v) => setAuto({ lrbAutoBack: Number(v) }));
 }
 const lrbLen = (c, center) => (center === 'd' ? c.lenD : c.lenU);
 const lrbTitle = (c) => `No.${c.no}`;
