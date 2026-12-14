@@ -1936,14 +1936,18 @@ const lrbLearn = (cfg) => ({
   counts: Array.isArray(cfg.lrbLCounts) && cfg.lrbLCounts.length ? cfg.lrbLCounts : [...LRB_COUNTS],
   mem: LRB_MEM[cfg.lrbLMem] ? cfg.lrbLMem : 'all',
   center: cfg.lrbLCenter === 'd' ? 'd' : 'u',
+  sort: cfg.lrbLSort === 'len' ? 'len' : 'std', // 並び順: std=悪い数→UL/UR位置→最短、len=手数の短い順(ユーザー要望 2026-12-14)
 });
 function eolrbLearnList(cfg) {
   const o = lrbLearn(cfg), mem = S.eolrbMem();
-  return eolrbCases().filter((c) => o.counts.includes(c.bad) && (o.mem === 'all' || (o.mem === 'done') === !!mem[c.id]));
+  const list = eolrbCases().filter((c) => o.counts.includes(c.bad) && (o.mem === 'all' || (o.mem === 'done') === !!mem[c.id]));
+  // 手数の短い順: 一覧に出している形(センターU/D)の最短手数。同じ手数ならいつもの順
+  if (o.sort === 'len') list.sort((p, q) => lrbLen(p, o.center) - lrbLen(q, o.center));
+  return list;
 }
 function eolrbLearnLabel(cfg) {
   const o = lrbLearn(cfg);
-  return [o.counts.length === LRB_COUNTS.length ? '' : `悪い${o.counts.join('/')}個`, o.mem === 'all' ? '' : LRB_MEM[o.mem], `センター${o.center === 'd' ? 'D' : 'U'}面`].filter(Boolean).join(' ・ ');
+  return [o.counts.length === LRB_COUNTS.length ? '' : `悪い${o.counts.join('/')}個`, o.mem === 'all' ? '' : LRB_MEM[o.mem], `センター${o.center === 'd' ? 'D' : 'U'}面`, o.sort === 'len' ? '手数の短い順' : ''].filter(Boolean).join(' ・ ');
 }
 function eolrbLearnOpts(cfg) {
   const o = lrbLearn(cfg), mem = S.eolrbMem();
@@ -1955,8 +1959,10 @@ function eolrbLearnOpts(cfg) {
       <div class="chips" id="lrbmem">${Object.entries(LRB_MEM).map(([k, v]) => chip('mem', k, o.mem === k, v)).join('')}</div></div>
     <div class="opt"><span class="sub">一覧で見せる形(U面センター)</span>
       <div class="chips" id="lrbcenter">${chip('c', 'u', o.center === 'u', 'U面')}${chip('c', 'd', o.center === 'd', 'D面')}</div></div>
+    <div class="opt"><span class="sub">並び順</span>
+      <div class="chips" id="lrbsort">${chip('s', 'std', o.sort === 'std', '悪いエッジの数の順')}${chip('s', 'len', o.sort === 'len', '手数の短い順')}</div></div>
     <div class="sub">表示するケース: ${eolrbLearnList(cfg).length}ケース ・ 覚えた ${nMem} / ${eolrbCases().length}ケース</div>
-    <div class="sub desc">EOLRbの全960ケースを並べ、QSTM最短の手順で揃うアニメーションを流します。最初にUを回すだけの違い(AUF)と、U面センターがU面かD面かは同じケースにまとめ、コーナーが揃った向きで表示します。並び順は 悪いエッジの数 → UL・URの位置 → 最短手数 です。ケースをタップすると解答例を詳しく見られ、「覚えた」の印を付けたり、そのケースを練習したりできます。</div>`;
+    <div class="sub desc">EOLRbの全960ケースを並べ、QSTM最短の手順で揃うアニメーションを流します。最初にUを回すだけの違い(AUF)と、U面センターがU面かD面かは同じケースにまとめ、コーナーが揃った向きで表示します。並び順は 悪いエッジの数 → UL・URの位置 → 最短手数 です(『手数の短い順』にすると最短手数の順、同じ手数ならこの順)。ケースをタップすると解答例を詳しく見られ、「覚えた」の印を付けたり、そのケースを練習したりできます。</div>`;
 }
 function bindEolrbLearnOpts(cfg, update) {
   const $ = (s) => app.querySelector(s);
@@ -1972,6 +1978,7 @@ function bindEolrbLearnOpts(cfg, update) {
   };
   $('#lrbmem').onclick = (e) => { const b = e.target.closest('[data-mem]'); if (b) update({ lrbLMem: b.dataset.mem }); };
   $('#lrbcenter').onclick = (e) => { const b = e.target.closest('[data-c]'); if (b) update({ lrbLCenter: b.dataset.c }); };
+  $('#lrbsort').onclick = (e) => { const b = e.target.closest('[data-s]'); if (b) update({ lrbLSort: b.dataset.s }); };
 }
 const lrbLen = (c, center) => (center === 'd' ? c.lenD : c.lenU);
 const lrbTitle = (c) => `No.${c.no}`;
