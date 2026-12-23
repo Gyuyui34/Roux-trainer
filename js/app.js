@@ -2015,7 +2015,7 @@ const LRB_COUNTS = [0, 2, 4, 6];
 // 覚えた(○)・覚え中(△)の線画アイコン(ユーザー要望 2026-12-14、絵文字から変更)
 const ICON_MEM = '<svg class="mki" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.2" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>';
 const ICON_LRN = '<svg class="mki" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.6 L16.6 15.4 H3.4 Z" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/></svg>';
-const LRB_MEM = { all: '全部', todo: 'まだ覚えていない', learning: '覚え中', done: '覚えた' };
+const LRB_MEM = { all: '全部', none: '未確認', todo: 'まだ覚えていない', learning: '覚え中', done: '覚えた' };
 const eolrbCaseNo = (id) => (eolrbCases().find((c) => c.id === id) || {}).no;
 const lrbLearn = (cfg) => ({
   counts: Array.isArray(cfg.lrbLCounts) && cfg.lrbLCounts.length ? cfg.lrbLCounts : [...LRB_COUNTS],
@@ -2025,8 +2025,8 @@ const lrbLearn = (cfg) => ({
 });
 function eolrbLearnList(cfg) {
   const o = lrbLearn(cfg), mem = S.eolrbMem(), lrn = S.eolrbLearning();
-  // まだ覚えていない = 覚えたの印がない(覚え中も入る)、覚え中 = 覚え中の印だけ
-  const okMem = (id) => (o.mem === 'all' ? true : o.mem === 'learning' ? !!lrn[id] : (o.mem === 'done') === !!mem[id]);
+  // まだ覚えていない = 覚えたの印がない(覚え中も入る)、覚え中 = 覚え中の印だけ、未確認 = ○も△もない(ユーザー要望 2026-12-23)
+  const okMem = (id) => (o.mem === 'all' ? true : o.mem === 'none' ? !mem[id] && !lrn[id] : o.mem === 'learning' ? !!lrn[id] : (o.mem === 'done') === !!mem[id]);
   const list = eolrbCases().filter((c) => o.counts.includes(c.bad) && okMem(c.id));
   // 手数の短い順: 一覧に出している形(センターU/D)の最短手数。同じ手数ならいつもの順
   if (o.sort === 'len') list.sort((p, q) => lrbLen(p, o.center) - lrbLen(q, o.center));
