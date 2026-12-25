@@ -202,7 +202,7 @@ function problemOf(y) {
     prompt: `EOLRbを最短で揃える手順を入力(QSTM ${d}手、最初の AUF は数えない)`,
     caseKey: `QSTM${d}手`,
     badPos: EDGE_POS.filter((_, i) => bad[i]),
-    lrbY: y, // 最短 + 1 手の手順を出すとき(plusOne)に使う
+    p1: (() => { const r = plusOne(y); return r.sols.length ? r : null; })(), // 最短 + 1 手の <M,U> 手順(なければ null)
     lrbCaseId: caseOf(y)?.id ?? null,
     lrbCenter: caseOf(y)?.center ?? null, // 一覧のケースの形のセンター(U面/D面)
   };
