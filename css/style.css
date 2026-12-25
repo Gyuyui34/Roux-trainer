@@ -127,6 +127,8 @@ h2 { font-size: 16px; margin: 20px 0 8px; color: var(--sub); font-weight: 600; }
 .soltab tr.rf td.n { color: #7fb8e6; }
 .soltab tr.rw td { background: rgba(230,126,34,.18); }
 .soltab tr.rw td.n { color: #f0a868; }
+.soltab tr.p1 td { background: rgba(127,140,141,.16); }
+.p1btn { display: block; margin: 8px 0 4px; }
 .scene.solved-view { max-height: 18vh; }
 .scene.anim-view { max-height: 30vh; }
 .feedback.sb .res { font-size: 17px; }

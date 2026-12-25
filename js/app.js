@@ -8,7 +8,7 @@ import { applyAlg, solved, parseAlg, invertAlg, STICKERS, FACES, stickerAt } fro
 import { Player, u2p, invMove } from './player.js';
 import { EDGE_POS, BAD_COUNTS, START_LENS, eoCount, solvesEo } from './lse.js';
 import { LR_BAD_COUNTS, EOLR_LENS, eolrCount, solvesEolr } from './eolr.js';
-import { eolrbLens, eolrbCount, solvesEolrb, eolrbCases, eolrbCaseProblem, fullScramble } from './eolrb.js';
+import { eolrbLens, eolrbCount, solvesEolrb, eolrbCases, eolrbCaseProblem, fullScramble, plusOne as eolrbPlusOne } from './eolrb.js';
 
 const app = document.getElementById('app');
 const modalRoot = document.getElementById('modal-root');
@@ -1109,6 +1109,7 @@ function lrbMarkPicked(p) {
   const bodies = {};
   app.querySelectorAll('.soltab tr[data-alg]').forEach((tr) => {
     const k = tr.dataset.k || 'mu';
+    if (k === 'p1') return; // 最短+1手の行は選べない(一覧の表示・正解の手順にはしない)
     bodies[k] ??= bodyOf(k);
     const on = lrbBody(tr.dataset.alg) === bodies[k];
     tr.classList.toggle('picked', on);
@@ -1168,8 +1169,30 @@ function lseEoTable(p) {
   // r・R・f を使うと r・R・F よりも短い局面(ユーザー指定の 36 ケース、2026-12-11)。f は S 列も動かすので DL とセンターも元どおりになる
   const rw = p.rw ? `<div class="soltitle">f も使うと${p.optQ - p.rw.q}手短くなります(FB・SB・コーナー・センターも元どおり、最後の AUF はなくてよい)</div><table class="soltab">${p.rw.sols.map((alg, i) => `<tr class="rw" data-k="rw" data-alg="${esc(alg)}">${i ? '' : `<th rowspan="${p.rw.sols.length}" class="sq">f 込み</th>`}
       <td class="n">◆${p.rw.q}手</td><td class="alg">${esc(u2p(alg))}</td></tr>`).join('')}</table>` : '';
-  return `<div class="soltitle">QSTM(90°ごとに1手、180°は2手${p.eolrb ? '。最初の AUF (U) は数えない' : ''})</div><table class="soltab">${rows}</table>${rr}${rf}${rw}`;
+  return `<div class="soltitle">QSTM(90°ごとに1手、180°は2手${p.eolrb ? '。最初の AUF (U) は数えない' : ''})</div><table class="soltab">${rows}</table>${lrbP1Html(p)}${rr}${rf}${rw}`;
 }
+// EOLRb: 最短より 1 手多い <M,U> の手順。最初は隠しておき、ボタンで出す(ユーザー要望 2026-12-25)。開いた状態はアプリを閉じるまで続く
+let lrbP1Open = false;
+function lrbP1Html(p) {
+  if (!p.eolrb || p.lrbY == null || !(p.optQ > 0)) return '';
+  const r = eolrbPlusOne(p.lrbY);
+  const tbl = r.sols.length
+    ? `<table class="soltab">${r.sols.map((alg, i) => `<tr class="p1" data-k="p1" data-alg="${esc(alg)}">${i ? '' : `<th rowspan="${r.sols.length}" class="sq">+1手</th>`}
+      <td class="n">${r.q}手</td><td class="alg">${esc(u2p(alg))}</td></tr>`).join('')}</table>`
+    : '<div class="sub">最短より 1 手多い手順はありません(最短の手順に余計な手を足しただけのものは除いています)</div>';
+  const lbl = (on) => (on ? '▲ 最短+1手を隠す' : '▼ 最短+1手の手順を見る');
+  return `<button class="chip dchip p1btn ${lrbP1Open ? 'on' : ''}" type="button"><span class="p1lbl">${lbl(lrbP1Open)}</span>${r.sols.length ? `(${r.sols.length}個)` : ''}</button><div class="p1box" ${lrbP1Open ? '' : 'hidden'}><div class="soltitle">最短より 1 手多い手順(&lt;M,U&gt;、QSTM ${r.q}手。U U' のような打ち消し合う手や、途中で一度揃うものは除く)</div>${tbl}</div>`;
+}
+app.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('.p1btn');
+  if (!b) return;
+  lrbP1Open = !lrbP1Open;
+  app.querySelectorAll('.p1btn').forEach((x) => {
+    x.classList.toggle('on', lrbP1Open);
+    x.querySelector('.p1lbl').textContent = lrbP1Open ? '▲ 最短+1手を隠す' : '▼ 最短+1手の手順を見る';
+    x.nextElementSibling.hidden = !lrbP1Open;
+  });
+});
 
 // SB の解答例: square ごとに短い順。最短の行を強調する
 function sbTable(p) {
@@ -2249,7 +2272,7 @@ function renderEolrbDetail() {
     detailPlay(pl, view);
   };
   // 表の手順をタップすると、その手順を一覧に表示する手順にする(次回以降も、ユーザー要望 2026-12-12)
-  app.querySelectorAll('.soltab tr[data-alg]').forEach((tr) => { tr.onclick = () => { S.setEolrbPick(lrbPickKey(c.id, center), tr.dataset.k, tr.dataset.alg); play(tr.dataset.alg); }; });
+  app.querySelectorAll('.soltab tr[data-alg]').forEach((tr) => { tr.onclick = () => { if (tr.dataset.k !== 'p1') S.setEolrbPick(lrbPickKey(c.id, center), tr.dataset.k, tr.dataset.alg); play(tr.dataset.alg); }; });
   // 一覧で r・R / F 込みに切り替えていたケースは、その手順から再生する
   play(lrbAltAlg(p, lrbPickKey(c.id, center)));
   const go = (d) => { learn.detail = idx + d; render(); window.scrollTo(0, 0); };
@@ -3196,7 +3219,7 @@ function learnKey(k) {
 // 学習の詳細画面: 上下キーで解答の表の行(再生する手順)を選ぶ。タップと同じ(EOLRb は一覧の表示にもなる、ユーザー要望 2026-12-12)
 // 端の行の次は反対の端に戻る(ループ、ユーザー指定 2026-12-12)
 function pickRowKey(dir) {
-  const rows = [...app.querySelectorAll('.soltab tr[data-alg]')];
+  const rows = [...app.querySelectorAll('.soltab tr[data-alg]')].filter((tr) => !tr.closest('[hidden]'));
   if (!rows.length) return false;
   // I K / 上下キーは表の中のカーソル(.kcur)を動かすだけ。Enter で決めるとその手順に切り替わる(ユーザー指定 2026-12-13)
   let cur = rows.findIndex((tr) => tr.classList.contains('kcur'));

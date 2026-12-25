@@ -90,6 +90,34 @@ export function solutions(y, want = 4) {
   return sortSols(out, want);
 }
 
+// 最短より 1 手多い <M,U> の手順(ユーザー要望 2026-12-25、解答の表でボタンを押すと出す)。最初の AUF は数えない。
+// 無駄のある手順は除く: 打ち消し合う手(U U' など)、同じ手 3 回(U U U = U')、途中で一度揃う(最短 + 余計な 1 手)、
+// AUF の後の 1 手目が U(それは別の AUF の最短 + 1 手と同じなので AUF として扱う)
+export function plusOne(y, want = 40) {
+  const D = build(), f = buildFree()[y], out = [];
+  if (f < 0) return { q: f + 1, sols: [] };
+  const L = f + 1;
+  const INV = [1, 0, 3, 2];
+  const TRY = [3, 1, 2, 0];
+  const walk = (z, path, last, run) => {
+    if (out.length >= 3000) return;
+    const r = L - (path.length - base);
+    if (r === 0) { if (D[z] === 0) out.push(path.slice()); return; }
+    if (D[z] === 0 || D[z] > r) return;
+    for (const mi of TRY) {
+      if (path.length === base && mi < 2) continue; // 1 手目は M 系
+      if (last >= 0 && INV[last] === mi) continue;
+      if (mi === last && run >= 2) continue;
+      const w = step(z, mi);
+      if (D[w] > r - 1) continue;
+      path.push(MOVES[mi]); walk(w, path, mi, mi === last ? run + 1 : 1); path.pop();
+    }
+  };
+  let base = 0, z = y;
+  for (let k = 0; k < 4; k++, z = step(z, 0)) { base = k ? 1 : 0; walk(z, k ? [AUF_TXT[k]] : [], -1, 0); }
+  return { q: L, sols: sortSols(out, want) };
+}
+
 // 出題条件は EOLR と同じ形: { by: 'len', len } / { by: 'pos', counts, pos, ul, ur }
 export const LRB_BAD_COUNTS = LR_BAD_COUNTS;
 function matchY(y, o) {
@@ -174,6 +202,7 @@ function problemOf(y) {
     prompt: `EOLRbを最短で揃える手順を入力(QSTM ${d}手、最初の AUF は数えない)`,
     caseKey: `QSTM${d}手`,
     badPos: EDGE_POS.filter((_, i) => bad[i]),
+    lrbY: y, // 最短 + 1 手の手順を出すとき(plusOne)に使う
     lrbCaseId: caseOf(y)?.id ?? null,
     lrbCenter: caseOf(y)?.center ?? null, // 一覧のケースの形のセンター(U面/D面)
   };
