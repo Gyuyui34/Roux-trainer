@@ -570,3 +570,8 @@ tr.total td { border-top: 1px solid var(--line); }
 .soltab tr.picked td.alg { box-shadow: inset 3px 0 0 #2fd27a; }
 .ptag { display: block; margin-top: 2px; font: 700 11px system-ui, sans-serif; color: #2fd27a; white-space: nowrap; }
 .ptag:empty { display: none; }
+
+/* EOLRb 学習: EOLR のケースごとの並び(見出しは 1 行全部、1 行に 4 つ) */
+.lghead { grid-column: 1 / -1; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; padding: 6px 4px 0; border-top: 1px solid var(--line); margin-top: 4px; }
+.lghead:first-child { border-top: 0; margin-top: 0; }
+@media (min-width: 560px) { .lgrid.g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }

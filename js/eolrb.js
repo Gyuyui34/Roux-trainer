@@ -261,6 +261,35 @@ export function eolrbCases() {
   CASES = out;
   return out;
 }
+// EOLR のケースごとのまとまり(ユーザー要望 2026-12-25)。EOLR はコーナーを見ないので、エッジ(とセンター)だけを U で回した形は
+// 同じ EOLR のケース。EOLRb の 960 ケースは、エッジだけを U で回すと移り合う 4 つ(U2 で同じ形になるなら 2 つ、U で同じなら 1 つ)ずつ、
+// 248 の EOLR のケースに分かれる(4 つ 236・2 つ 4・1 つ 8)。
+// 並び: 悪いエッジの数 → EOLR の最短手数(センター U 面、最初の AUF は数えない) → まとまりの中で一番前の EOLRb ケースの順。
+// まとまりの中は、一番前のケースからエッジを U で 1 回ずつ回した順(= U 面コーナーのずれが 1 つずつ違う)
+let GROUPS = null;
+const idOfS = (s) => (s.perm.indexOf(UL) * 6 + s.perm.indexOf(UR)) * 64 + s.ori.reduce((v, o, i) => v | (o << i), 0);
+const eolrFree = (x) => { let m = 99; for (let k = 0; k < 4; k++) { if (R.DIST[x] >= 0) m = Math.min(m, R.DIST[x]); x = stepR(x, 0); } return m; };
+export function eolrGroups() {
+  if (GROUPS) return GROUPS;
+  const cases = eolrbCases(), seen = new Set(), groups = [];
+  for (const c of cases) { // cases はいつもの順なので、最初に出会ったケースがまとまりの先頭
+    if (seen.has(c.id)) continue;
+    const members = [];
+    let x = caseY(c.id, 0) >> 2;
+    for (let k = 0; k < 4; k++) {
+      const id = idOfS(decR(x));
+      if (!members.includes(id)) members.push(id);
+      x = stepR(x, 0);
+    }
+    members.forEach((id) => seen.add(id));
+    groups.push({ members, bad: c.bad, first: c.no, lenU: eolrFree(caseY(c.id, 0) >> 2), lenD: eolrFree(caseY(c.id, 2) >> 2) });
+  }
+  groups.sort((p, q) => p.bad - q.bad || p.lenU - q.lenU || p.first - q.first);
+  const of = new Map();
+  groups.forEach((g, i) => { g.no = i + 1; g.members.forEach((id, k) => of.set(id, { g, k })); });
+  GROUPS = { list: groups, of };
+  return GROUPS;
+}
 // ケースの代表の形(AUF なし)。center: 'u' | 'd'
 export function eolrbCaseProblem(id, center = 'u') {
   const y = caseY(id, center === 'd' ? 2 : 0);

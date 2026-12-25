@@ -8,7 +8,7 @@ import { applyAlg, solved, parseAlg, invertAlg, STICKERS, FACES, stickerAt } fro
 import { Player, u2p, invMove } from './player.js';
 import { EDGE_POS, BAD_COUNTS, START_LENS, eoCount, solvesEo } from './lse.js';
 import { LR_BAD_COUNTS, EOLR_LENS, eolrCount, solvesEolr } from './eolr.js';
-import { eolrbLens, eolrbCount, solvesEolrb, eolrbCases, eolrbCaseProblem, fullScramble } from './eolrb.js';
+import { eolrbLens, eolrbCount, solvesEolrb, eolrbCases, eolrbCaseProblem, fullScramble, eolrGroups } from './eolrb.js';
 
 const app = document.getElementById('app');
 const modalRoot = document.getElementById('modal-root');
@@ -171,7 +171,7 @@ function render() {
     // 詳細を開いたらそのケースを覚えておく。一覧に戻ったら、そのケースを選んだ状態(枠で光らせる)で、そのケースのページを出す(ユーザー指定 2026-12-13)
     if (learn.mode !== 'search' && learn.list) {
       if (learn.detail != null) { learn.lastDetail = learn.detail; saveLearnLast(); }
-      else if (learn.lastDetail != null) { learn.sel = learn.lastDetail; learn.lastDetail = null; if (learn.page != null) learn.page = Math.floor(learn.sel / LEARN_PER); }
+      else if (learn.lastDetail != null) { learn.sel = learn.lastDetail; learn.lastDetail = null; if (learn.page != null) learn.page = pageOf(learn, learn.sel); }
     }
     learn.mode === 'search' ? renderSearch() : learn.mode === 'cmll' ? renderCmllLearn() : learn.mode === 'eolrb' ? renderEolrbLearn() : learn.mode === 'after' ? renderAfterLearn() : learn.detail != null ? renderLearnDetail() : renderLearn();
     if (learn && learn.detail == null) markSel();
@@ -1813,6 +1813,17 @@ let learn = null; // { cfg, list, page, detail(一覧の番号 or null) }
 let learnPlayers = [];
 let learnObserver = null;
 const LEARN_PER = 12;
+// ページの区切り。ふつうは 12 個ずつ。list.pageStarts(各ページの先頭の番号)があればそれを使う(EOLRb の EOLR ケースごと: まとまりを途中で切らない)
+const pageOf = (lr, i) => {
+  const ps = lr.list && lr.list.pageStarts;
+  if (!ps) return Math.floor(i / LEARN_PER);
+  let p = 0;
+  while (p + 1 < ps.length && ps[p + 1] <= i) p++;
+  return p;
+};
+const pageCount = (lr) => (lr.list && lr.list.pageStarts ? Math.max(1, lr.list.pageStarts.length) : Math.max(1, Math.ceil(lr.list.length / LEARN_PER)));
+const pageStart = (lr, p) => (lr.list && lr.list.pageStarts ? (lr.list.pageStarts[p] ?? 0) : p * LEARN_PER);
+const pageEnd = (lr, p) => (lr.list && lr.list.pageStarts ? (lr.list.pageStarts[p + 1] ?? lr.list.length) : (p + 1) * LEARN_PER);
 const learnCond = (cfg) => (cfg.sbBy === 'dr' ? pieceCond(cfg) : { side: cfg.sbSide, len: sbLenOf(cfg), lenMax: sbLenMaxOf(cfg), metric: cfg.sbMetric });
 const learnMemo = new Map();
 function learnList(cfg) {
@@ -1864,7 +1875,7 @@ function withLearnLast(lr) {
   const find = (rec) => (rec ? lr.list.findIndex((c) => learnCaseId(lr, c) === rec.id) : -1);
   let i = find(S.learnLast()[learnCondKey(lr)]);
   if (i < 0) i = find(S.learnLast()[learnLastKey(lr)]);
-  if (i >= 0) { lr.sel = i; if (lr.page != null) lr.page = Math.floor(i / LEARN_PER); }
+  if (i >= 0) { lr.sel = i; if (lr.page != null) lr.page = pageOf(lr, i); }
   return lr;
 }
 function newLearnView(host, scale) {
@@ -2056,7 +2067,7 @@ const lrbLearn = (cfg) => ({
   counts: Array.isArray(cfg.lrbLCounts) && cfg.lrbLCounts.length ? cfg.lrbLCounts : [...LRB_COUNTS],
   mem: LRB_MEM[cfg.lrbLMem] ? cfg.lrbLMem : 'all',
   center: cfg.lrbLCenter === 'd' ? 'd' : 'u',
-  sort: cfg.lrbLSort === 'len' ? 'len' : 'std', // 並び順: std=悪い数→UL/UR位置→最短、len=手数の短い順(ユーザー要望 2026-12-14)
+  sort: ['len', 'eolr'].includes(cfg.lrbLSort) ? cfg.lrbLSort : 'std', // 並び順: std=悪い数→UL/UR位置→最短、len=手数の短い順(ユーザー要望 2026-12-14)
 });
 function eolrbLearnList(cfg) {
   const o = lrbLearn(cfg), mem = S.eolrbMem(), lrn = S.eolrbLearning();
@@ -2065,11 +2076,25 @@ function eolrbLearnList(cfg) {
   const list = eolrbCases().filter((c) => o.counts.includes(c.bad) && okMem(c.id));
   // 手数の短い順: 一覧に出している形(センターU/D)の最短手数。同じ手数ならいつもの順
   if (o.sort === 'len') list.sort((p, q) => lrbLen(p, o.center) - lrbLen(q, o.center));
+  if (o.sort === 'eolr') {
+    // EOLR のケースごと(ユーザー要望 2026-12-25): まとまりの番号 → まとまりの中の順。ページはまとまりを途中で切らない
+    const G = eolrGroups().of;
+    list.sort((p, q) => G.get(p.id).g.no - G.get(q.id).g.no || G.get(p.id).k - G.get(q.id).k);
+    list.grp = list.map((c) => G.get(c.id).g.no);
+    list.pageStarts = [];
+    let n = LEARN_PER;
+    list.forEach((c, i) => {
+      if (i > 0 && list.grp[i] === list.grp[i - 1]) { n++; return; }
+      const size = list.grp.slice(i).findIndex((g) => g !== list.grp[i]);
+      if (n + (size < 0 ? list.length - i : size) > LEARN_PER) { list.pageStarts.push(i); n = 0; }
+      n++;
+    });
+  }
   return list;
 }
 function eolrbLearnLabel(cfg) {
   const o = lrbLearn(cfg);
-  return [o.counts.length === LRB_COUNTS.length ? '' : `悪い${o.counts.join('/')}個`, o.mem === 'all' ? '' : LRB_MEM[o.mem], `センター${o.center === 'd' ? 'D' : 'U'}面`, o.sort === 'len' ? '手数の短い順' : ''].filter(Boolean).join(' ・ ');
+  return [o.counts.length === LRB_COUNTS.length ? '' : `悪い${o.counts.join('/')}個`, o.mem === 'all' ? '' : LRB_MEM[o.mem], `センター${o.center === 'd' ? 'D' : 'U'}面`, o.sort === 'len' ? '手数の短い順' : o.sort === 'eolr' ? 'EOLRのケースごと' : ''].filter(Boolean).join(' ・ ');
 }
 function eolrbLearnOpts(cfg) {
   const st = S.get().settings;
@@ -2083,7 +2108,7 @@ function eolrbLearnOpts(cfg) {
     <div class="opt"><span class="sub">一覧で見せる形(U面センター)</span>
       <div class="chips" id="lrbcenter">${chip('c', 'u', o.center === 'u', 'U面')}${chip('c', 'd', o.center === 'd', 'D面')}</div></div>
     <div class="opt"><span class="sub">並び順</span>
-      <div class="chips" id="lrbsort">${chip('s', 'std', o.sort === 'std', '悪いエッジの数の順')}${chip('s', 'len', o.sort === 'len', '手数の短い順')}</div></div>
+      <div class="chips" id="lrbsort">${chip('s', 'std', o.sort === 'std', '悪いエッジの数の順')}${chip('s', 'len', o.sort === 'len', '手数の短い順')}${chip('s', 'eolr', o.sort === 'eolr', 'EOLRのケースごと')}</div></div>
     <div class="opt"><span class="sub">練習の正解(手順入力)</span>
       <div class="chips" id="lrbstrict">${chip('st', 'off', !st.lrbStrict, '最短ならどの手順でも')}${chip('st', 'on', !!st.lrbStrict, '選んだ手順だけ')}</div>
       ${st.lrbStrict ? '<div class="sub">ケースごとに選んだ &lt;M,U&gt; の手順(最短+1手の手順も選べます。詳細の表や練習の解答画面で、行をタップして選びます。選んでいなければ表の一番上)と同じ手順だけを正解にします。最初の AUF と、U2・U2\' の向きは問いません。</div>' : ''}</div>
@@ -2096,7 +2121,7 @@ function eolrbLearnOpts(cfg) {
       <div class="autorow"><span>覚え中に戻す</span><div class="chips" id="lrbback">${[0, 2, 3].map((n) => chip('b', n, st.lrbAutoBack === n, n ? `${n}回続けて不正解` : '戻さない')).join('')}</div></div>
       <div class="sub">覚え中のケースは、直近${st.lrbAutoN}回がすべて正解で、正解した日が${st.lrbAutoDays}日以上${st.lrbAutoSec ? `、どれも${st.lrbAutoSec}秒以内` : ''}になると「覚えた」になります。${st.lrbAutoBack ? `覚えたケースを${st.lrbAutoBack}回続けて間違えると「覚え中」に戻ります。` : ''}答えを見た回は不正解として数えます。</div></div>`}</div>
     <div class="sub">表示するケース: ${eolrbLearnList(cfg).length}ケース ・ 覚えた ${nMem} / ${eolrbCases().length}ケース</div>
-    <div class="sub desc">EOLRbの全960ケースを並べ、QSTM最短の手順で揃うアニメーションを流します。最初にUを回すだけの違い(AUF)と、U面センターがU面かD面かは同じケースにまとめ、コーナーが揃った向きで表示します。並び順は 悪いエッジの数 → UL・URの位置 → 最短手数 です(『手数の短い順』にすると最短手数の順、同じ手数ならこの順)。ケースをタップすると解答例を詳しく見られ、「覚えた」の印を付けたり、そのケースを練習したりできます。</div>`;
+    <div class="sub desc">EOLRbの全960ケースを並べ、QSTM最短の手順で揃うアニメーションを流します。最初にUを回すだけの違い(AUF)と、U面センターがU面かD面かは同じケースにまとめ、コーナーが揃った向きで表示します。並び順は 悪いエッジの数 → UL・URの位置 → 最短手数 です(『手数の短い順』にすると最短手数の順、同じ手数ならこの順)。『EOLRのケースごと』にすると、コーナーを見なければ同じ EOLR のケース(エッジだけを U で回すと移り合うケース。ふつうは4つ、U2 で同じ形になるものは2つ、U で同じ形になるものは1つ)をまとめて、EOLR の最短手数の順に並べます。ケースをタップすると解答例を詳しく見られ、「覚えた」の印を付けたり、そのケースを練習したりできます。</div>`;
 }
 function bindEolrbLearnOpts(cfg, update) {
   const $ = (s) => app.querySelector(s);
@@ -2142,7 +2167,7 @@ const lrbAltBtns = (c, center) => {
   const bs = LRB_ALTS.filter(([k]) => p[k]).map(([k, n]) => `<button class="lrrb ${k} ${on === k ? 'on' : ''}" data-m="${k}">${n}で ${p[k].q}手</button>`);
   return bs.length ? `<div class="lrrbs">${bs.join('')}</div>` : '';
 };
-const lrbSub = (c) => `UL→${c.ul} UR→${c.ur} ・ 悪い${c.bad}個${c.bad ? `(${c.badPos.join(' ')})` : ''}`;
+const lrbSub = (c) => `UL→${c.ul} UR→${c.ur} ・ 悪い${c.bad}個${c.bad ? `(${c.badPos.join(' ')})` : ''} ・ EOLR No.${eolrGroups().of.get(c.id).g.no}`;
 
 function renderEolrbLearn() {
   stopLearnPlayers();
@@ -2150,11 +2175,20 @@ function renderEolrbLearn() {
   const { cfg, list } = learn;
   const center = lrbLearn(cfg).center;
   const mem = S.eolrbMem(), lrn = S.eolrbLearning();
-  const pages = Math.max(1, Math.ceil(list.length / LEARN_PER));
+  const pages = pageCount(learn);
   learn.page = Math.max(0, Math.min(learn.page || 0, pages - 1));
-  const start = learn.page * LEARN_PER;
-  const items = list.slice(start, start + LEARN_PER);
+  const start = pageStart(learn, learn.page);
+  const items = list.slice(start, pageEnd(learn, learn.page));
   const pager = (id) => (pages > 1 ? `<div class="pager" id="${id}"><button data-pg="-1" ${learn.page ? '' : 'disabled'}>‹ 前へ</button><span class="sub">${learn.page + 1} / ${pages} ページ</span><button data-pg="1" ${learn.page < pages - 1 ? '' : 'disabled'}>次へ ›</button></div>` : '');
+  // EOLR のケースごと: まとまりの最初のケースの前に見出し(グリッドの 1 行全部)を入れる
+  const grp = list.grp;
+  const head = (c, i) => {
+    if (!grp || (i > 0 && grp[start + i - 1] === grp[start + i])) return '';
+    const { g } = eolrGroups().of.get(c.id);
+    const n = list.slice(start + i).findIndex((x) => eolrGroups().of.get(x.id).g !== g);
+    const shown = n < 0 ? list.length - start - i : n;
+    return `<div class="lghead"><b>EOLR No.${g.no}</b><span class="sub">悪い${g.bad}個 ・ EOLR ${center === 'd' ? g.lenD : g.lenU}手 ・ EOLRb ${g.members.length}ケース${shown < g.members.length ? `(うち${shown}ケースを表示)` : ''}</span></div>`;
+  };
   app.innerHTML = `
     <div class="quiz-top">
       <button class="x" id="lclose">✕</button>
@@ -2164,7 +2198,7 @@ function renderEolrbLearn() {
     <div class="dbar"><button class="chip dchip" id="lplay">${learn.paused ? '▶ 全て再生' : '⏸ 全て停止'}</button></div>
     ${list.length ? '' : '<div class="card sub">条件に合うケースがありません。</div>'}
     ${pager('pgtop')}
-    <div class="lgrid">${items.map((c, i) => `<div class="lcell" data-i="${i}"><div class="lno"><span class="lttl"><b>${lrbTitle(c)}</b><small>${lrbLen(c, center)}手</small></span><span class="lmarks"><button class="lmemb lmk ${mem[c.id] ? 'on' : ''}" data-id="${c.id}" title="覚えた" aria-label="覚えた">${ICON_MEM}</button><button class="llrn lmk ${lrn[c.id] ? 'on' : ''}" data-id="${c.id}" title="覚え中" aria-label="覚え中">${ICON_LRN}</button></span></div><div class="lscene"></div><div class="lcap"></div>${lrbAltBtns(c, center)}</div>`).join('')}</div>
+    <div class="lgrid ${grp ? 'g4' : ''}">${items.map((c, i) => `${head(c, i)}<div class="lcell" data-i="${i}"><div class="lno"><span class="lttl"><b>${lrbTitle(c)}</b><small>${lrbLen(c, center)}手</small></span><span class="lmarks"><button class="lmemb lmk ${mem[c.id] ? 'on' : ''}" data-id="${c.id}" title="覚えた" aria-label="覚えた">${ICON_MEM}</button><button class="llrn lmk ${lrn[c.id] ? 'on' : ''}" data-id="${c.id}" title="覚え中" aria-label="覚え中">${ICON_LRN}</button></span></div><div class="lscene"></div><div class="lcap"></div>${lrbAltBtns(c, center)}</div>`).join('')}</div>
     ${pager('pgbot')}
     <div class="sub" style="text-align:center;margin-top:6px">キューブをタップすると詳しく見られます。<span class="kbdnote"><br>キーボード: I J K L(矢印)で選ぶ、Enter で開く、M で覚えた、N で覚え中、, . でページ</span></div>`;
   app.querySelector('#lclose').onclick = () => { closeLearnState(); render(); };
@@ -2291,7 +2325,7 @@ function renderEolrbDetail() {
   app.querySelectorAll('[data-c]').forEach((b) => { b.onclick = () => { learn.center = b.dataset.c; render(); }; });
   app.querySelector('#lmem').onclick = () => { S.setEolrbMem(c.id, !mem[c.id]); render(); };
   app.querySelector('#llrn').onclick = () => { S.setEolrbLearning(c.id, !lrn[c.id]); render(); };
-  app.querySelector('#lback').onclick = () => { learn.page = Math.floor(idx / LEARN_PER); learn.detail = null; learn.detailStop = undefined; learn.center = null; render(); };
+  app.querySelector('#lback').onclick = () => { learn.page = pageOf(learn, idx); learn.detail = null; learn.detailStop = undefined; learn.center = null; render(); };
   app.querySelector('#lprev').onclick = () => go(-1);
   app.querySelector('#lnext').onclick = () => go(1);
   const practice = (ids) => { stopLearnPlayers(); startQuiz('practice', { ...cfg, menu: 'eolrb', lrbCases: ids }); };
@@ -3159,7 +3193,7 @@ document.addEventListener('keydown', (e) => {
 // スペース=再生/停止、Esc=閉じる はそのまま
 const LKEY = { i: 'up', I: 'up', ArrowUp: 'up', k: 'down', K: 'down', ArrowDown: 'down', j: 'left', J: 'left', ArrowLeft: 'left', l: 'right', L: 'right', ArrowRight: 'right' };
 const learnCells = () => [...app.querySelectorAll('.lgrid .lcell, .algrow')];
-const cellIdx = (el) => (el.classList.contains('algrow') ? 0 : (learn.page || 0) * LEARN_PER) + Number(el.dataset.i);
+const cellIdx = (el) => (el.classList.contains('algrow') ? 0 : pageStart(learn, learn.page || 0)) + Number(el.dataset.i);
 function markSel() {
   if (!learn || learn.sel == null) return;
   learnCells().forEach((el) => {
@@ -3191,7 +3225,11 @@ function learnKey(k) {
   const turnPage = (d) => {
     const b = q(`.pager [data-pg="${d}"]`);
     if (!b || b.disabled) return false;
-    if (learn.sel != null) learn.sel = Math.min(learn.list.length - 1, Math.max(0, learn.sel + d * LEARN_PER));
+    if (learn.sel != null) { // 次(前)のページの、同じ並びの位置のケース(そのページになければ最後のケース)
+      const p0 = pageOf(learn, learn.sel), p1 = Math.max(0, Math.min(pageCount(learn) - 1, p0 + d));
+      const last = Math.min(pageEnd(learn, p1), learn.list.length) - 1;
+      learn.sel = Math.min(last, pageStart(learn, p1) + learn.sel - pageStart(learn, p0));
+    }
     pressClick(b);
     markSel();
     return true;
@@ -3209,13 +3247,20 @@ function learnKey(k) {
   }
   if (!dir) return false;
   if (pos < 0) { learn.sel = idxs[0]; markSel(); return true; } // 最初の一押しは先頭を選ぶだけ
-  const top0 = cells[0].offsetTop;
-  const cols = Math.max(1, cells.filter((el) => el.offsetTop === top0).length);
   let np = pos;
   if (dir === 'left') np = pos - 1;
   else if (dir === 'right') np = pos + 1;
-  else if (dir === 'up') np = pos - cols;
-  else if (dir === 'down') np = Math.min(cells.length - 1, pos + cols);
+  else {
+    // 上下: 見た目の 1 つ上(下)の行で、横の位置が一番近いカード(見出しで行が途中で切れる並びでもずれない)
+    const cur = cells[pos], rows = [...new Set(cells.map((el) => el.offsetTop))].sort((p, q) => p - q);
+    const r = rows.indexOf(cur.offsetTop) + (dir === 'up' ? -1 : 1);
+    if (r < 0) np = -1;
+    else if (r >= rows.length) np = cells.length - 1;
+    else {
+      const inRow = cells.map((el, i) => i).filter((i) => cells[i].offsetTop === rows[r]);
+      np = inRow.reduce((b, i) => (Math.abs(cells[i].offsetLeft - cur.offsetLeft) < Math.abs(cells[b].offsetLeft - cur.offsetLeft) ? i : b), inRow[0]);
+    }
+  }
   if (np < 0) {
     if (dir === 'left' && q('.pager [data-pg="-1"]:not([disabled])')) { learn.sel -= 1; pressClick(q('.pager [data-pg="-1"]')); markSel(); }
     return true;
