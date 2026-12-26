@@ -368,3 +368,19 @@ export function fullScramble(colors, tokens) {
   const inv = tokens.slice().reverse().map((m) => (m.endsWith("2'") ? m.slice(0, -1) : m.endsWith('2') ? m : m.endsWith("'") ? m.slice(0, -1) : m + "'"));
   return mergeMoves([...R.scrambleOf(y >> 2, y & 3), ...inv]);
 }
+
+// 自分で入力した手順の判定(ユーザー要望 2026-12-26)。r・R・F・f など <M,U> 以外の手も使える。
+// 揃う = 手順(+最後の AUF)の後に、LSE 以外(FB・SB・L/R センターなど)が元どおりで、U 面コーナーがずれているだけで、EOLRb の完成形。
+// r・R・F 込みの表と同じく、最後の AUF はなくてよい(UL・UR のブロックは U 面のどこでもよい)。
+// 戻り値: { ok, reason }。reason = 'f2b'(LSE 以外が崩れる) | 'eolrb'(EOLRb になっていない)
+const CORNERS_OK = (st) => { for (let a = 0; a < 4; a++) { if (R.CORNER_STK.every((k) => st[k] === SOLVED_B[k])) return true; st = C.applyMove(st, 'U'); } return false; };
+export function judgeEolrbAlg(colors, moves) {
+  let end = C.applyAlg(colors, moves);
+  if (!NON_LSE.every((i) => end[i] === SOLVED_B[i]) || !CORNERS_OK(end)) return { ok: false, reason: 'f2b' };
+  for (let k = 0; k < 4; k++) {
+    if (build()[stateOf(end)] === 0) return { ok: true };
+    end = C.applyMove(end, 'U');
+  }
+  return { ok: false, reason: 'eolrb' };
+}
+export const solvesEolrbAny = (colors, moves) => judgeEolrbAlg(colors, moves).ok;

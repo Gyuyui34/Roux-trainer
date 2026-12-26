@@ -8,7 +8,7 @@ import { applyAlg, solved, parseAlg, invertAlg, STICKERS, FACES, stickerAt } fro
 import { Player, u2p, invMove } from './player.js';
 import { EDGE_POS, BAD_COUNTS, START_LENS, eoCount, solvesEo } from './lse.js';
 import { LR_BAD_COUNTS, EOLR_LENS, eolrCount, solvesEolr } from './eolr.js';
-import { eolrbLens, eolrbCount, solvesEolrb, eolrbCases, eolrbCaseProblem, fullScramble, eolrGroups } from './eolrb.js';
+import { eolrbLens, eolrbCount, solvesEolrb, eolrbCases, eolrbCaseProblem, fullScramble, eolrGroups, judgeEolrbAlg, solvesEolrbAny } from './eolrb.js';
 
 const app = document.getElementById('app');
 const modalRoot = document.getElementById('modal-root');
@@ -50,7 +50,7 @@ const AUF_KEYS = ['z', 'x', 'c', 'v'];
 const AUF_KEYS_EO = ['1', '2', '3', '4'];
 const EO_KEYS = { UB: ['W'], UL: ['A'], UR: ['D'], UF: ['S', 'X'], DB: ['I', '@'], DF: ['K', 'J', '/'] }; // @ と / は日本語キーボードの位置(ユーザー指定)
 function kbdOf(m) {
-  const k = Object.keys(MOVE_KEYMAP).filter((x) => MOVE_KEYMAP[x] === m).map((x) => x.toUpperCase()).join('/');
+  const k = [...Object.keys(MOVE_KEYMAP).filter((x) => MOVE_KEYMAP[x] === m), ...Object.keys(EXTRA_KEYMAP).filter((x) => EXTRA_KEYMAP[x] === m)].map((x) => x.toUpperCase()).join('/');
   return k ? `<kbd class="kbd">${k}</kbd>` : '';
 }
 const KIND_LABEL = { alg: '手順を当てる', eo: 'CMLL後のEO', after: 'CMLL後のAUF', edge: 'CMLL後のUL/UR', solve: 'キューブで揃える' };
@@ -79,6 +79,8 @@ const SOLVE_KEYMAP = {
   z: 'd', '/': "d'", c: "u'", ',': 'u',
 };
 const SOLVE_GUIDE = [['R', "R'", 'L', "L'", 'U', "U'", 'D', "D'", 'F', "F'", 'B', "B'"], ['r', "r'", 'l', "l'", 'M', "M'", 'u', "u'", 'd', "d'"], ['x', "x'", 'y', "y'", 'z', "z'"]];
+// EOLRb で自分の手順に合わせて増やすボタン(F L D B l など)のキー: 上の csTimer の割り当てのうち、手順入力のキーと重ならないもの(持ち替え・u d は除く)
+const EXTRA_KEYMAP = Object.fromEntries(Object.entries(SOLVE_KEYMAP).filter(([k, m]) => !(k in MOVE_KEYMAP) && /^[LDFBl]'?$/.test(m)));
 const solveKeysOf = (m) => Object.keys(SOLVE_KEYMAP).filter((k) => SOLVE_KEYMAP[k] === m).map((k) => k.toUpperCase()).join(' ');
 const AUF_LABEL = { none: 'AUFなし', random: 'AUFランダム' };
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -946,7 +948,7 @@ function nextProblem() {
     tickSolve();
   } else if (p.inputPad) {
     app.querySelector('#choices').innerHTML = `<div class="seq" id="seq"></div>
-      ${p.padMoves ? `<div class="pad pad4">${p.padMoves.map((m) => `<button class="padbtn" data-mv="${esc(m)}">${esc(m)}${kbdOf(m)}</button>`).join('')}</div>`
+      ${p.padMoves ? ((pm) => `<div class="pad pad4${pm.length > 4 ? ' more' : ''}">${pm.map((m) => `<button class="padbtn" data-mv="${esc(m)}">${esc(m)}${kbdOf(m)}</button>`).join('')}</div>`)(padMovesOf(p))
     : `<div class="pad">${PAD_MOVES.map((m) => `<button class="padbtn${m[0] === 'U' ? ' tall' : ''}" data-mv="${esc(m)}">${esc(m)}${kbdOf(m)}</button>`).join('')}</div>`}
       <div class="padrow${canHint(p) ? ' four' : ''}">${canHint(p) ? '<button class="padbtn sm hint" id="padhint">💡ヒント<kbd class="kbd">H</kbd></button>' : ''}<button class="padbtn sm" id="padback">⌫ 1手戻す<kbd class="kbd">BS</kbd></button><button class="padbtn sm" id="padclear">クリア<kbd class="kbd">Del</kbd></button><button class="padbtn sm ok" id="padok">決定<kbd class="kbd">Enter</kbd></button></div>`;
     showSeq();
@@ -1094,15 +1096,19 @@ function settle(ok, rect, wrongMsg) {
   // SB・LSE EO: 表の最初の手順を自動で流す。表の手順をタップするとその手順に切り替える
   if (anim) {
     fb.querySelectorAll('.soltab tr[data-alg]').forEach((tr) => { tr.onclick = () => { playAlg(tr.dataset.alg); if (p.eolrb && p.lrbCaseId != null) lrbPickFromQuiz(p, tr); }; });
-    if (p.eolrb && p.lrbCaseId != null) lrbMarkPicked(p);
+    if (p.eolrb && p.lrbCaseId != null) {
+      lrbMarkPicked(p);
+      bindLrbMy(p, (tr) => { playAlg(tr.dataset.alg); lrbPickFromQuiz(p, tr); }, () => lrbMarkPicked(p));
+    }
     playAlg((fb.querySelector('.soltab tr.best[data-alg]') || fb.querySelector('.soltab tr[data-alg]')).dataset.alg);
   }
 }
 
 // EOLRb の解答画面: 選んでいる手順の行に印。行をタップすると、このケースの一覧の表示手順(<M,U> の行なら正解の手順も)にする(ユーザー要望 2026-12-14)
 // <M,U> の手順 = 最短 + 最短+1手。+1手の行(data-k p1)も選ぶときは mu として保存する
-const lrbMuList = (p) => (p.p1 ? [...p.lseSols, ...p.p1.sols] : p.lseSols);
-const lrbKind = (tr) => (!tr.dataset.k || tr.dataset.k === 'p1' ? 'mu' : tr.dataset.k);
+// 自分で追加した手順(data-k my)も <M,U> と同じ扱いで選べる(一覧の表示・『選んだ手順だけ』の正解、ユーザー要望 2026-12-26)
+const lrbMuList = (p) => [...p.lseSols, ...(p.p1 ? p.p1.sols : []), ...lrbMyAlgs(p)];
+const lrbKind = (tr) => (!tr.dataset.k || tr.dataset.k === 'p1' || tr.dataset.k === 'my' ? 'mu' : tr.dataset.k);
 function lrbRepList(rep, k) { return k === 'mu' ? lrbMuList(rep) : (rep[k] ? rep[k].sols : []); }
 function lrbMarkPicked(p) {
   const key = lrbPickKey(p.lrbCaseId, p.lrbCenter), pick = S.eolrbPick()[key] || {};
@@ -1157,6 +1163,109 @@ function playAlg(alg) {
 
 // LSE EO / EOLR を入力した手順で揃えたか
 const lseSolves = (p, moves) => (p.eolrb ? solvesEolrb : p.eolr ? solvesEolr : solvesEo)(p.colors, moves);
+// EOLRb は r・R・F などの手も入力できる(自分の手順に合わせてボタンが増える)。その手の後は LSE 以外も元どおりかを見る
+const lrbDone = (p, moves) => lseSolves(p, moves) || !!(p.eolrb && solvesEolrbAny(p.colors, moves));
+
+// ===== EOLRb: 自分の手順(ユーザー要望 2026-12-26) =====
+// 解答画面・学習の詳細で、キーボードで手順を打つと揃うかを判定し、表に追加できる。保存は手順の本体(最初の AUF を除く)だけ、
+// 表示するときに、その盤面で揃う AUF を先頭に付ける。練習では、その手順に使う手のボタンを出す
+const AUF_PRE = [[], ['U'], ['U2'], ["U'"]], AUF_SHOW = ['', '(U)', '(U2)', "(U')"];
+function lrbWithAuf(colors, body) {
+  const ms = body.split(' ');
+  for (let k = 0; k < 4; k++) if (solvesEolrbAny(colors, [...AUF_PRE[k], ...ms])) return [AUF_SHOW[k], body].filter(Boolean).join(' ');
+  return null;
+}
+const lrbMyBodies = (p) => (p && p.eolrb && p.lrbCaseId != null ? S.eolrbMy()[lrbPickKey(p.lrbCaseId, p.lrbCenter)] || [] : []);
+const lrbMyPairs = (p) => lrbMyBodies(p).map((body) => ({ body, alg: lrbWithAuf(p.colors, body) })).filter((x) => x.alg);
+const lrbMyAlgs = (p) => lrbMyPairs(p).map((x) => x.alg);
+// 使っている手の種類
+function lrbMoveKind(ms) {
+  const f = [...new Set(ms.map((m) => m[0]))], only = (set) => f.every((x) => set.includes(x));
+  return only('UM') ? '<M,U> だけ' : only('UMRr') ? 'r・R 込み' : only('UMRrF') ? 'F 込み' : only('UMRrFf') ? 'f 込み' : `${f.filter((x) => !'UM'.includes(x)).join(' ')} を使う`;
+}
+// 練習のボタン: いつもの U' U M' M に、自分の手順で使う手を足す(『選んだ手順だけ』なら選んだ手順の手だけ)
+const EXTRA_ORDER = ['R', 'r', 'F', 'f', 'L', 'l', 'D', 'd', 'B', 'b', 'S', 'E', 'u'];
+function padMovesOf(p) {
+  if (!p.eolrb || p.lrbCaseId == null) return p.padMoves;
+  const src = lrbStrictOn(p) ? [lrbChosen(p.lrbCaseId, p.lrbCenter).alg] : lrbMyAlgs(p);
+  const used = new Set();
+  for (const a of src) for (const m of parseAlg(a)) used.add(m[0]);
+  return [...p.padMoves, ...EXTRA_ORDER.filter((f) => used.has(f)).flatMap((f) => [f, `${f}'`])];
+}
+// 入力した手順の判定
+function lrbJudgeInput(p, text) {
+  const t = text.trim();
+  if (!t) return { html: '手順を入力すると、このケースが揃うかを判定します(最初の AUF は自動で付けます)' };
+  let ms;
+  try { ms = parseAlg(t); } catch (e) { return { err: true, html: esc(e.message) }; }
+  if (ms.some((m) => 'xyz'.includes(m[0]))) return { err: true, html: '持ち替え(x y z)は使えません' };
+  const body = lrbBody(ms);
+  if (!body) return { err: true, html: 'AUF だけの手順です' };
+  if (!lrbWithAuf(p.colors, body)) {
+    const why = [0, 1, 2, 3].map((k) => judgeEolrbAlg(p.colors, [...AUF_PRE[k], ...body.split(' ')]).reason);
+    return { err: true, html: `✗ 揃いません(${why.includes('eolrb') ? 'EOLRb の形になっていません' : 'FB・SB か U 面のコーナーが崩れます'})` };
+  }
+  const bms = body.split(' '), q = qtmLen(bms), d = q - p.optQ;
+  const info = `QSTM ${q}手(&lt;M,U&gt; の最短 ${p.optQ}手${d > 0 ? `より${d}手多い` : d < 0 ? `より${-d}手短い` : 'と同じ'})・ ${esc(lrbMoveKind(bms))}`;
+  if (lrbMyBodies(p).includes(body)) return { ok: true, dup: true, body, html: `✓ 揃います ・ ${info}<br>もう自分の手順に入っています` };
+  const inTable = [...p.lseSols, ...(p.p1 ? p.p1.sols : []), ...['rr', 'rf', 'rw'].flatMap((k) => (p[k] ? p[k].sols : []))].some((a) => lrbBody(a) === body);
+  if (inTable) return { ok: true, dup: true, body, html: `✓ 揃います ・ ${info}<br>表にある手順です(表の行をタップすると選べます)` };
+  return { ok: true, body, html: `✓ 揃います ・ ${info}` };
+}
+function lrbMyHtml(p) {
+  if (!p.eolrb || p.lrbCaseId == null) return '';
+  const pairs = lrbMyPairs(p);
+  const tbl = pairs.length ? `<table class="soltab">${pairs.map(({ body, alg }, i) => `<tr class="my" data-k="my" data-alg="${esc(alg)}">${i ? '' : `<th rowspan="${pairs.length}" class="sq">自分</th>`}
+      <td class="n">✎${qtmLen(body.split(' '))}手</td><td class="alg">${esc(u2p(alg))}</td><td class="del"><button class="mydel" type="button" data-body="${esc(body)}" title="削除">✕</button></td></tr>`).join('')}</table>` : '';
+  // 自分の手順はセンター(U面/D面)ごと(手順の選択と同じ)
+  return `<div id="lrbmy"><div class="soltitle">自分の手順(センター${p.lrbCenter === 'd' ? 'D' : 'U'}面のとき)${pairs.length ? ` ${pairs.length}個` : ''}</div>${tbl}
+    <div class="myadd"><input id="myalg" class="mono" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" placeholder="例: M' U M U2 r R'" aria-label="自分の手順"><button class="btn primary" id="myaddbtn" type="button" disabled>表に追加<kbd class="kbd">Enter</kbd></button></div>
+    <div class="myjudge sub" id="myjudge"></div><div class="sub kbdnote">キーボード: A で入力欄へ、Enter で追加、Esc で入力欄から出る</div></div>`;
+}
+// onRow: 表の行を押したとき(その画面の処理)。after: 追加・削除の後
+function bindLrbMy(p, onRow, after) {
+  const box = app.querySelector('#lrbmy');
+  if (!box) return;
+  const key = lrbPickKey(p.lrbCaseId, p.lrbCenter);
+  const inp = box.querySelector('#myalg'), btn = box.querySelector('#myaddbtn'), out = box.querySelector('#myjudge');
+  let cur = null;
+  const check = () => {
+    const r = lrbJudgeInput(p, inp.value);
+    cur = r.ok && !r.dup ? r : null;
+    btn.disabled = !cur;
+    out.innerHTML = r.html;
+    out.classList.toggle('ok', !!r.ok);
+    out.classList.toggle('ng', !!r.err);
+  };
+  const refresh = (text = '') => {
+    box.outerHTML = lrbMyHtml(p);
+    bindLrbMy(p, onRow, after);
+    const nb = app.querySelector('#lrbmy');
+    if (text) { nb.querySelector('#myalg').value = text; }
+    if (after) after();
+    return nb;
+  };
+  inp.oninput = check;
+  inp.onkeydown = (e) => {
+    if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); btn.click(); } else if (e.key === 'Escape') { e.preventDefault(); inp.blur(); }
+  };
+  btn.onclick = () => {
+    if (!cur) return;
+    S.addEolrbMy(key, cur.body);
+    const body = cur.body, typing = document.activeElement === inp;
+    const nb = refresh();
+    if (typing) nb.querySelector('#myalg').focus(); // キーボードで追加したら、続けて入力できるよう入力欄に残る
+    // 追加した手順をそのまま選んで再生する
+    const tr = [...nb.querySelectorAll('tr[data-alg]')].find((x) => lrbBody(x.dataset.alg) === body);
+    if (tr) onRow(tr);
+    toast('自分の手順に追加して、選択中にしました');
+  };
+  box.querySelectorAll('.mydel').forEach((b) => {
+    b.onclick = (e) => { e.stopPropagation(); S.removeEolrbMy(key, b.dataset.body); refresh(inp.value); app.querySelector('#myalg').dispatchEvent(new Event('input')); };
+  });
+  box.querySelectorAll('tr[data-alg]').forEach((tr) => { tr.onclick = () => onRow(tr); });
+  check();
+}
 
 // LSE EO の解答例: QSTM で最短の手順
 function lseEoTable(p) {
@@ -1171,7 +1280,7 @@ function lseEoTable(p) {
   // r・R・f を使うと r・R・F よりも短い局面(ユーザー指定の 36 ケース、2026-12-11)。f は S 列も動かすので DL とセンターも元どおりになる
   const rw = p.rw ? `<div class="soltitle">f も使うと${p.optQ - p.rw.q}手短くなります(FB・SB・コーナー・センターも元どおり、最後の AUF はなくてよい)</div><table class="soltab">${p.rw.sols.map((alg, i) => `<tr class="rw" data-k="rw" data-alg="${esc(alg)}">${i ? '' : `<th rowspan="${p.rw.sols.length}" class="sq">f 込み</th>`}
       <td class="n">◆${p.rw.q}手</td><td class="alg">${esc(u2p(alg))}</td></tr>`).join('')}</table>` : '';
-  return `<div class="soltitle">QSTM(90°ごとに1手、180°は2手${p.eolrb ? '。最初の AUF (U) は数えない' : ''})</div><table class="soltab">${rows}</table>${lrbP1Html(p)}${rr}${rf}${rw}`;
+  return `<div class="soltitle">QSTM(90°ごとに1手、180°は2手${p.eolrb ? '。最初の AUF (U) は数えない' : ''})</div><table class="soltab">${rows}</table>${lrbP1Html(p)}${rr}${rf}${rw}${lrbMyHtml(p)}`;
 }
 // EOLRb: 最短より 1 手多い <M,U> の手順。最初は隠しておき、ボタンで出す(ユーザー要望 2026-12-25)。開いた状態はアプリを閉じるまで続く
 let lrbP1Open = false;
@@ -1267,7 +1376,7 @@ function seqSummary(p) {
   const merged = mergeMoves(quiz.seq);
   if (p.lseEo) {
     const q = lseQ(p, merged), auf = p.eolrb && merged.length && merged[0][0] === 'U';
-    const ok = lseSolves(p, quiz.seq) && q <= p.optQ;
+    const ok = lrbDone(p, quiz.seq) && q <= p.optQ;
     return `<div class="sub seqsum">入力: <span class="mono">${esc(u2p((auf ? [`(${merged[0]})`, ...merged.slice(1)] : merged).join(' ')))}</span><br>
     <span class="${ok ? 'hit' : ''}">QSTM ${q}手${auf ? '(最初の AUF は数えない)' : ''}(最短${p.optQ}手)${ok ? ' ✓' : ''}</span></div>`;
   }
@@ -1418,16 +1527,19 @@ function answerSeq(btn) {
   quiz.answered = true;
   if (p.lseEo) {
     // LSE EO は QSTM で最短なら正解
-    const done = lseSolves(p, quiz.seq);
+    const done = lrbDone(p, quiz.seq);
     const shortest = done && lseQ(p, mergeMoves(quiz.seq)) <= p.optQ;
+    // 自分で追加した手順と同じなら、最短でなくても正解(ユーザー要望 2026-12-26)
+    const mine = done && lrbMyBodies(p).includes(lrbBody(quiz.seq));
     // 「選んだ手順だけ正解」: 最短でも、このケースで選んでいる手順と違えば不正解(ユーザー要望 2026-12-14)
     // 選んだ手順が最短+1手なら、その手順で揃えれば正解(ユーザー指定 2026-12-25)
     const ch = lrbStrictOn(p) ? lrbChosen(p.lrbCaseId, p.lrbCenter) : null, chosen = ch ? ch.alg : null;
     const chosenP1 = !!(ch && ch.rep.p1 && ch.rep.p1.sols.includes(chosen));
     const same = chosen != null && done && lrbBody(quiz.seq) === lrbBody(chosen);
-    const other = chosen != null && done && !same && (shortest || chosenP1);
-    const ok = chosen != null ? same : shortest;
-    quiz.okVia = '';
+    const chosenMy = !!(ch && lrbMyBodies(ch.rep).includes(lrbBody(chosen)));
+    const other = chosen != null && done && !same && (shortest || chosenP1 || chosenMy || mine);
+    const ok = chosen != null ? same : shortest || mine;
+    quiz.okVia = ok && (chosenMy || (!shortest && mine)) ? '自分の手順' : '';
     app.querySelector('#seq').classList.add(ok ? 'correct' : 'wrong');
     hidePad();
     settle(ok, btn.getBoundingClientRect(), other ? `${shortest ? '最短ですが、' : ''}選んだ手順(${u2p(lrbBody(chosen))})と違います` : done ? '揃いましたが最短ではありません' : p.eolrb ? 'EOLRbが揃っていません' : p.eolr ? 'EOLRが揃っていません' : 'EOとセンターが揃っていません');
@@ -1783,6 +1895,10 @@ function endQuiz() {
 // SB 手順入力で「手数」を隠す設定のときは、問題文の最短手数(QSTM n手 / STM m手)を消す
 const promptText = (p) => {
   // 『選んだ手順だけ』で最短+1手の手順を選んでいるケースは、問題文もその手数にする(2026-12-25)
+  if (p.eolrb && lrbStrictOn(p)) {
+    const ch = lrbChosen(p.lrbCaseId, p.lrbCenter);
+    if (lrbMyBodies(ch.rep).includes(lrbBody(ch.alg))) return `EOLRbを選んだ自分の手順で揃える(QSTM ${qtmLen(lrbBody(ch.alg).split(' '))}手、最初の AUF は数えない)`;
+  }
   if (p.eolrb && lrbStrictOn(p) && p.p1) {
     const ch = lrbChosen(p.lrbCaseId, p.lrbCenter);
     if (ch.rep.p1 && ch.rep.p1.sols.includes(ch.alg)) return `EOLRbを選んだ最短+1手の手順で揃える(QSTM ${p.p1.q}手、最初の AUF は数えない)`;
@@ -2318,7 +2434,9 @@ function renderEolrbDetail() {
     detailPlay(pl, view);
   };
   // 表の手順をタップすると、その手順を一覧に表示する手順にする(次回以降も、ユーザー要望 2026-12-12)
-  app.querySelectorAll('.soltab tr[data-alg]').forEach((tr) => { tr.onclick = () => { S.setEolrbPick(lrbPickKey(c.id, center), lrbKind(tr), tr.dataset.alg); play(tr.dataset.alg); }; });
+  const pickRow = (tr) => { S.setEolrbPick(lrbPickKey(c.id, center), lrbKind(tr), tr.dataset.alg); play(tr.dataset.alg); };
+  app.querySelectorAll('.soltab tr[data-alg]').forEach((tr) => { tr.onclick = () => pickRow(tr); });
+  bindLrbMy(p, pickRow);
   // 一覧で r・R / F 込みに切り替えていたケースは、その手順から再生する
   play(lrbAltAlg(p, lrbPickKey(c.id, center)));
   const go = (d) => { learn.detail = idx + d; render(); window.scrollTo(0, 0); };
@@ -3214,6 +3332,7 @@ function learnKey(k) {
     if (dir === 'up' || dir === 'down') return pickRowKey(dir === 'down' ? 1 : -1);
     if (kl === 'm') return pressClick(q('#lmem'));
     if (kl === 'n') return pressClick(q('#llrn'));
+    if (kl === 'a' && q('#myalg')) { q('#myalg').focus(); return true; }
     if (k === 'Enter') return pickRowEnter();
     if (k === ',' || k === '<' || k === '.' || k === '>') return stepPlayKey(k === ',' || k === '<' ? -1 : 1);
     if (k === ' ') return togglePlayKey();
@@ -3326,6 +3445,7 @@ function quizKey(e, k, enter) {
   const p = quiz.current;
   if (!p) return false;
   if (quiz.answered) {
+    if ((k === 'a' || k === 'A') && q('#myalg')) { q('#myalg').focus(); return true; }
     if (enter || k === 'ArrowRight') return pressClick(q('#next')) || pressClick(q('#eosubmit'));
     return false;
   }
@@ -3344,9 +3464,10 @@ function quizKey(e, k, enter) {
     if (k === 'Backspace') return pressClick(q('#padback'));
     if (k === 'Delete') return pressClick(q('#padclear'));
     if (lower === 'h') return pressClick(q('#padhint'));
-    const mv = MOVE_KEYMAP[lower];
-    if (!mv || e.shiftKey) return false;
-    return pressDown([...app.querySelectorAll('.padbtn[data-mv]')].find((b) => b.dataset.mv === mv));
+    if (e.shiftKey) return false;
+    const btns = [...app.querySelectorAll('.padbtn[data-mv]')];
+    const b = btns.find((x) => x.dataset.mv === MOVE_KEYMAP[lower]) || btns.find((x) => x.dataset.mv === EXTRA_KEYMAP[lower]);
+    return b ? pressDown(b) : false;
   }
   // AUF の行
   const aufKeys = p.eoAnswers ? AUF_KEYS_EO : AUF_KEYS;

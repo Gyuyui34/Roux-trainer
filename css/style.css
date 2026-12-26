@@ -128,6 +128,16 @@ h2 { font-size: 16px; margin: 20px 0 8px; color: var(--sub); font-weight: 600; }
 .soltab tr.rw td { background: rgba(230,126,34,.18); }
 .soltab tr.rw td.n { color: #f0a868; }
 .soltab tr.p1 td { background: rgba(127,140,141,.16); }
+.soltab tr.my td { background: rgba(46,204,113,.16); }
+.soltab tr.my td.n { color: #6fe0a0; }
+.soltab td.del { width: 1%; padding: 0 4px; }
+.mydel { border: 0; background: transparent; color: var(--sub); font-size: 16px; padding: 6px 8px; cursor: pointer; }
+.myadd { display: flex; gap: 8px; margin-top: 6px; }
+.myadd input { flex: 1; min-width: 0; font-size: 16px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,.18); background: rgba(0,0,0,.25); color: inherit; }
+.myadd .btn { width: auto; margin: 0; padding: 10px 16px; white-space: nowrap; }
+.myjudge { margin-top: 4px; min-height: 1.4em; }
+.myjudge.ok { color: #2fd27a; }
+.myjudge.ng { color: var(--ng); }
 .p1btn { display: block; margin: 8px 0 4px; }
 .scene.solved-view { max-height: 18vh; }
 .scene.anim-view { max-height: 30vh; }
@@ -323,6 +333,7 @@ body.quiz-mode .prompt { margin: 2px 0 8px; }
 .padbtn.tall { grid-row: span 2; }
 .pad.pad4 { grid-template-columns: repeat(4, 1fr); }
 .pad.pad4 .padbtn { padding-block: 22px; }
+.pad.pad4.more .padbtn { padding-block: 12px; }
 .chip.eop.bad { background: var(--ng); color: #fff; border-color: var(--ng); }
 .chip.eop.good { background: var(--ok); color: #fff; border-color: var(--ok); }
 .padbtn:active { background: var(--panel2); }

@@ -559,5 +559,17 @@ console.log('eoAction ok');
   for (let i = 0; i < 200; i++) { const p = B.genEolrb({ by: 'len', len: 1 + (i % 12) }); if (p) check(p.lrbCaseId == null || ids.has(p.lrbCaseId), 'random case id'); }
   console.log('lrbCaseId ok');
 }
+// EOLRb 自分の手順の判定: 表の手順(<M,U>・r・R・F 込み・f 込み)は全部揃う判定、FB を崩す手や揃わない手は外れ
+{
+  const B = await import('../js/eolrb.js');
+  let n = 0;
+  for (const c of B.eolrbCases()) for (const ce of ['u', 'd']) {
+    const q = B.eolrbCaseProblem(c.id, ce);
+    for (const a of [...q.lseSols, ...['rr', 'rf', 'rw'].flatMap((k) => (q[k] ? q[k].sols : []))]) { n++; check(B.judgeEolrbAlg(q.colors, C.parseAlg(a)).ok, `judge ${c.id}${ce} ${a}`); }
+    if (q.optQ > 0) check(!B.judgeEolrbAlg(q.colors, []).ok, `judge empty ${c.id}`);
+    check(B.judgeEolrbAlg(q.colors, C.parseAlg(q.lseSols[0] + ' R')).reason === 'f2b', `judge f2b ${c.id}`);
+  }
+  console.log('eolrb judge ok', n);
+}
 console.log(fail ? `${fail} failures` : 'all passed');
 process.exit(fail ? 1 : 0);

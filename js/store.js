@@ -434,6 +434,20 @@ export function setEolrbPick(id, k, alg) {
   save();
 }
 
+// ---------- EOLRb: 自分で追加した手順(ユーザー要望 2026-12-26) ----------
+// eolrbMy[ケース id(D面は 'id d')] = [手順の本体(最初の AUF を除き、同じ層をまとめた形)...]。代表の形(コーナー揃い)で揃う手順
+export const eolrbMy = () => (data.eolrbMy ||= {});
+export function addEolrbMy(id, body) {
+  const l = (eolrbMy()[id] ||= []);
+  if (!l.includes(body)) l.push(body);
+  save();
+}
+export function removeEolrbMy(id, body) {
+  const m = eolrbMy(), l = (m[id] || []).filter((x) => x !== body);
+  if (l.length) m[id] = l; else delete m[id];
+  save();
+}
+
 // ---------- 学習: 最後に開いた詳細のケース(ユーザー要望 2026-12-13、端末間でも同期) ----------
 // learnLast[学習] = { id: ケース名, at: 開いた時刻 }
 export const learnLast = () => (data.learnLast ||= {});
