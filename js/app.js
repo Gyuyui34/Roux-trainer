@@ -2330,8 +2330,8 @@ function renderEolrbLearn() {
     btn.onclick = (e) => {
       e.stopPropagation();
       const id = Number(btn.dataset.id);
-      if (btn.classList.contains('lmemb')) S.setEolrbMem(id, !S.eolrbMem()[id]);
-      else S.setEolrbLearning(id, !S.eolrbLearning()[id]);
+      if (btn.classList.contains('lmemb')) { const on = !S.eolrbMem()[id]; S.setEolrbMem(id, on); FX.sfxMark('mem', on); }
+      else { const on = !S.eolrbLearning()[id]; S.setEolrbLearning(id, on); FX.sfxMark('lrn', on); }
       syncMarks(btn.closest('.lcell'), id);
     };
   });
@@ -2444,8 +2444,8 @@ function renderEolrbDetail() {
   play(lrbAltAlg(p, lrbPickKey(c.id, center)));
   const go = (d) => { learn.detail = idx + d; render(); window.scrollTo(0, 0); };
   app.querySelectorAll('[data-c]').forEach((b) => { b.onclick = () => { learn.center = b.dataset.c; render(); }; });
-  app.querySelector('#lmem').onclick = () => { S.setEolrbMem(c.id, !mem[c.id]); render(); };
-  app.querySelector('#llrn').onclick = () => { S.setEolrbLearning(c.id, !lrn[c.id]); render(); };
+  app.querySelector('#lmem').onclick = () => { S.setEolrbMem(c.id, !mem[c.id]); FX.sfxMark('mem', !mem[c.id]); render(); };
+  app.querySelector('#llrn').onclick = () => { S.setEolrbLearning(c.id, !lrn[c.id]); FX.sfxMark('lrn', !lrn[c.id]); render(); };
   app.querySelector('#lback').onclick = () => { learn.page = pageOf(learn, idx); learn.detail = null; learn.detailStop = undefined; learn.center = null; render(); };
   app.querySelector('#lprev').onclick = () => go(-1);
   app.querySelector('#lnext').onclick = () => go(1);
