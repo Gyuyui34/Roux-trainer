@@ -8,6 +8,8 @@ export const u2p = (alg) => alg.replace(/([UM])2(?!')/g, "$12'");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const invMove = (m) => (m.endsWith("2'") ? m.slice(0, -1) : m.endsWith("'") ? m.slice(0, -1) : m.endsWith('2') ? m : m + "'");
 const moveMs = (m) => (m.includes('2') ? 800 : 560);
+// M2(M2')は M' を 2 回に分けて回す(ユーザー指定 2026-12-26)。表示は M2' のまま 1 つ
+const splitMove = (m) => (/^M2'?$/.test(m) ? ["M'", "M'"] : [m]);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 export class Player {
@@ -23,9 +25,12 @@ export class Player {
   // colors0: 最初の盤面 / highlight: '0'/'1' の文字列(なければ null) / alg: 内部表記の手順
   // 最初の AUF は (U) のようにカッコ付きで書ける(表示はカッコ付き、回すのは U)
   load(colors0, highlight, alg) {
-    const internal = alg.replace(/[()]/g, '').split(' ').filter(Boolean);
     this.labels = u2p(alg).split(' ').filter(Boolean);
-    this.moves = this.labels.map((m) => m.replace(/[()]/g, ''));
+    // moves = 実際に回す 1 回ずつの手 / lab[k] = moves[k] が labels の何番目か
+    this.moves = [];
+    this.lab = [];
+    this.labels.forEach((l, i) => splitMove(l.replace(/[()]/g, '')).forEach((m) => { this.moves.push(m); this.lab.push(i); }));
+    const internal = this.moves;
     this.colors = [colors0];
     this.marks = [highlight ? highlight.split('') : null];
     for (const m of internal) {
@@ -58,8 +63,10 @@ export class Player {
 
   show() {
     if (!this.label || this.dead) return;
-    const cur = this.view.moving ? this.pos : -1;
-    this.label.innerHTML = this.labels.map((m, k) => `<span class="${k === cur ? 'cur' : k < this.pos ? 'done' : ''}">${esc(m)}</span>`).join(' ')
+    const n = this.moves.length;
+    const cur = this.view.moving && this.pos < n ? this.lab[this.pos] : -1;
+    const done = this.pos >= n ? this.labels.length : this.lab[this.pos]; // これより前の表示は回し終わり
+    this.label.innerHTML = this.labels.map((m, k) => `<span class="${k === cur ? 'cur' : k < done ? 'done' : ''}">${esc(m)}</span>`).join(' ')
       + (this.paused ? ' <span class="pause">⏸</span>' : '');
   }
 
