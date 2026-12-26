@@ -1077,7 +1077,7 @@ function settle(ok, rect, wrongMsg) {
     ${autoNext || p.eoAnswers ? '' : '<button class="btn primary" id="next" style="width:auto;padding:12px 22px;margin:0">次へ<kbd class="kbd">Enter</kbd></button>'}</div>
     ${p.lseEo ? lseEoTable(p) : p.sbSols ? sbTable(p) : ''}
     ${anim ? '<div class="animhint">キューブをタップすると、途中なら最初の局面に戻して停止、最初の局面なら再生、右の余白で1手進む、左の余白で1手戻る</div>' : ''}
-    ${p.eolrb && p.lrbCaseId != null ? '<div class="animhint">表の手順をタップすると、このケースの一覧で表示する手順になります(&lt;M,U&gt; の手順は「選んだ手順だけ正解」のときの正解の手順にもなります)</div>' : ''}
+    ${p.eolrb && p.lrbCaseId != null ? '<div class="animhint">表の手順をタップすると、このケースの一覧で表示する手順になります(「選んだ手順だけ正解」のときは正解の手順にもなります)</div>' : ''}
     <details class="scr"><summary>この盤面の作り方(スクランブル)</summary><div class="mono">${esc(anim ? u2p(p.scramble) : p.scramble)}</div></details>`;
   if (autoNext) {
     setTimeout(() => { if (quiz && !modalQueue.length) nextProblem(); else if (quiz) afterModals(nextProblem); }, p.eoAnswers ? 1600 : p.solveCube ? 1500 : 800);
@@ -1121,7 +1121,7 @@ function lrbMarkPicked(p) {
     bodies[k] ??= bodyOf(k);
     const on = lrbBody(tr.dataset.alg) === bodies[k];
     tr.classList.toggle('picked', on);
-    const tags = on ? [k === shown ? '一覧' : '', k === 'mu' && S.get().settings.lrbStrict ? '正解' : ''].filter(Boolean) : [];
+    const tags = on ? [k === shown ? '一覧' : '', k === shown && S.get().settings.lrbStrict ? '正解' : ''].filter(Boolean) : [];
     let tag = tr.querySelector('.ptag');
     if (!tag) { tag = document.createElement('span'); tag.className = 'ptag'; tr.querySelector('.alg').appendChild(tag); }
     tag.textContent = on ? `✓ 選択中${tags.length ? `(${tags.join('・')})` : ''}` : '';
@@ -1514,8 +1514,8 @@ function lrbBody(moves) {
 // このケース(とセンター)で選んでいる <M,U> の手順(なければ表の先頭)
 function lrbChosen(id, center) {
   const rep = eolrbCaseProblem(id, center);
-  const a = (S.eolrbPick()[lrbPickKey(id, center)] || {}).mu;
-  return { rep, alg: lrbMuList(rep).includes(a) ? a : rep.lseSols[0] };
+  // 一覧に表示している手順 = 正解の手順。r・R / F 込み / f 込み の行を選んでいればその手順(ユーザー要望 2026-12-26)
+  return { rep, alg: lrbAltAlg(rep, lrbPickKey(id, center)) };
 }
 const lrbStrictOn = (p) => !!(S.get().settings.lrbStrict && p.eolrb && p.lrbCaseId != null);
 
@@ -1537,7 +1537,8 @@ function answerSeq(btn) {
     const chosenP1 = !!(ch && ch.rep.p1 && ch.rep.p1.sols.includes(chosen));
     const same = chosen != null && done && lrbBody(quiz.seq) === lrbBody(chosen);
     const chosenMy = !!(ch && lrbMyBodies(ch.rep).includes(lrbBody(chosen)));
-    const other = chosen != null && done && !same && (shortest || chosenP1 || chosenMy || mine);
+    const chosenAlt = !!(ch && !lrbMuList(ch.rep).includes(chosen));
+    const other = chosen != null && done && !same && (shortest || chosenP1 || chosenMy || chosenAlt || mine);
     const ok = chosen != null ? same : shortest || mine;
     quiz.okVia = ok && (chosenMy || (!shortest && mine)) ? '自分の手順' : '';
     app.querySelector('#seq').classList.add(ok ? 'correct' : 'wrong');
@@ -1897,6 +1898,8 @@ const promptText = (p) => {
   // 『選んだ手順だけ』で最短+1手の手順を選んでいるケースは、問題文もその手数にする(2026-12-25)
   if (p.eolrb && lrbStrictOn(p)) {
     const ch = lrbChosen(p.lrbCaseId, p.lrbCenter);
+    const alt = LRB_ALTS.find(([k]) => ch.rep[k] && ch.rep[k].sols.includes(ch.alg));
+    if (alt) return `EOLRbを選んだ${alt[1]}の手順で揃える(QSTM ${ch.rep[alt[0]].q}手、最初の AUF は数えない)`;
     if (lrbMyBodies(ch.rep).includes(lrbBody(ch.alg))) return `EOLRbを選んだ自分の手順で揃える(QSTM ${qtmLen(lrbBody(ch.alg).split(' '))}手、最初の AUF は数えない)`;
   }
   if (p.eolrb && lrbStrictOn(p) && p.p1) {
@@ -2227,7 +2230,7 @@ function eolrbLearnOpts(cfg) {
       <div class="chips" id="lrbsort">${chip('s', 'std', o.sort === 'std', '悪いエッジの数の順')}${chip('s', 'len', o.sort === 'len', '手数の短い順')}${chip('s', 'eolr', o.sort === 'eolr', 'EOLRのケースごと')}</div></div>
     <div class="opt"><span class="sub">練習の正解(手順入力)</span>
       <div class="chips" id="lrbstrict">${chip('st', 'off', !st.lrbStrict, '最短ならどの手順でも')}${chip('st', 'on', !!st.lrbStrict, '選んだ手順だけ')}</div>
-      ${st.lrbStrict ? '<div class="sub">ケースごとに選んだ &lt;M,U&gt; の手順(最短+1手の手順も選べます。詳細の表や練習の解答画面で、行をタップして選びます。選んでいなければ表の一番上)と同じ手順だけを正解にします。最初の AUF と、U2・U2\' の向きは問いません。</div>' : ''}</div>
+      ${st.lrbStrict ? '<div class="sub">ケースごとに選んだ手順(一覧に表示する手順。&lt;M,U&gt;・最短+1手・r・R・F 込み・f 込み・自分の手順から選べます。詳細の表や練習の解答画面で、行をタップして選びます。選んでいなければ表の一番上)と同じ手順だけを正解にします。最初の AUF と、U2・U2\' の向きは問いません。</div>' : ''}</div>
     <div class="opt"><span class="sub">印の自動切替(覚え中 → 覚えた、覚えた → 覚え中)</span>
       <div class="chips" id="lrbauto">${chip('auto', 'on', st.lrbAutoOn !== false, 'する')}${chip('auto', 'off', st.lrbAutoOn === false, 'しない')}</div>
       ${st.lrbAutoOn === false ? '' : `<div class="autoopts">
