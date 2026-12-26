@@ -8,8 +8,8 @@ export const u2p = (alg) => alg.replace(/([UM])2(?!')/g, "$12'");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const invMove = (m) => (m.endsWith("2'") ? m.slice(0, -1) : m.endsWith("'") ? m.slice(0, -1) : m.endsWith('2') ? m : m + "'");
 const moveMs = (m) => (m.includes('2') ? 800 : 560);
-// M2(M2')は M' を 2 回に分けて回す(ユーザー指定 2026-12-26)。表示は M2' のまま 1 つ
-const splitMove = (m) => (/^M2'?$/.test(m) ? ["M'", "M'"] : [m]);
+// M2(M2')・U2(U2')は M'・U' を 2 回に分けて回す(ユーザー指定 2026-12-26)。表示は M2'・U2' のまま 1 つ
+const splitMove = (m) => (/^[MU]2'?$/.test(m) ? [m[0] + "'", m[0] + "'"] : [m]);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 export class Player {
