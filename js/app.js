@@ -2444,8 +2444,9 @@ function renderEolrbDetail() {
   play(lrbAltAlg(p, lrbPickKey(c.id, center)));
   const go = (d) => { learn.detail = idx + d; render(); window.scrollTo(0, 0); };
   app.querySelectorAll('[data-c]').forEach((b) => { b.onclick = () => { learn.center = b.dataset.c; render(); }; });
-  app.querySelector('#lmem').onclick = () => { S.setEolrbMem(c.id, !mem[c.id]); FX.sfxMark('mem', !mem[c.id]); render(); };
-  app.querySelector('#llrn').onclick = () => { S.setEolrbLearning(c.id, !lrn[c.id]); FX.sfxMark('lrn', !lrn[c.id]); render(); };
+  // mem・lrn は保存データそのものなので、付け外しの前に新しい状態を決めておく
+  app.querySelector('#lmem').onclick = () => { const on = !mem[c.id]; S.setEolrbMem(c.id, on); FX.sfxMark('mem', on); render(); };
+  app.querySelector('#llrn').onclick = () => { const on = !lrn[c.id]; S.setEolrbLearning(c.id, on); FX.sfxMark('lrn', on); render(); };
   app.querySelector('#lback').onclick = () => { learn.page = pageOf(learn, idx); learn.detail = null; learn.detailStop = undefined; learn.center = null; render(); };
   app.querySelector('#lprev').onclick = () => go(-1);
   app.querySelector('#lnext').onclick = () => go(1);
