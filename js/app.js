@@ -1518,7 +1518,8 @@ function lrbChosen(id, center) {
   // 一覧に表示している手順 = 正解の手順。r・R / F 込み / f 込み の行を選んでいればその手順(ユーザー要望 2026-12-26)
   return { rep, alg: lrbAltAlg(rep, lrbPickKey(id, center)) };
 }
-const lrbStrictOn = (p) => !!(S.get().settings.lrbStrict && p.eolrb && p.lrbCaseId != null);
+// 「未確認のケースを練習」では『選んだ手順だけ』を使わない(どの手順でも揃えば正解、ユーザー要望 2026-12-27)
+const lrbStrictOn = (p) => !!(S.get().settings.lrbStrict && p.eolrb && p.lrbCaseId != null && !(quiz && quiz.cfg.lrbPromote));
 
 // SB 手順入力: 入力した手順で square が揃えば正解
 function answerSeq(btn) {
@@ -1540,8 +1541,10 @@ function answerSeq(btn) {
     const chosenMy = !!(ch && lrbMyBodies(ch.rep).includes(lrbBody(chosen)));
     const chosenAlt = !!(ch && !lrbMuList(ch.rep).includes(chosen));
     const other = chosen != null && done && !same && (shortest || chosenP1 || chosenMy || chosenAlt || mine);
-    const ok = chosen != null ? same : shortest || mine;
-    quiz.okVia = ok && (chosenMy || (!shortest && mine)) ? '自分の手順' : '';
+    // 「未確認のケースを練習」では、表にない手順・最短でない手順でも揃えば正解(ユーザー要望 2026-12-27)
+    const free = !!quiz.cfg.lrbPromote;
+    const ok = free ? done : chosen != null ? same : shortest || mine;
+    quiz.okVia = ok && (chosenMy || (!shortest && mine)) ? '自分の手順' : ok && free && !shortest ? `揃いました(最短は QSTM ${p.optQ}手)` : '';
     app.querySelector('#seq').classList.add(ok ? 'correct' : 'wrong');
     hidePad();
     settle(ok, btn.getBoundingClientRect(), other ? `${shortest ? '最短ですが、' : ''}選んだ手順(${u2p(lrbBody(chosen))})と違います` : done ? '揃いましたが最短ではありません' : p.eolrb ? 'EOLRbが揃っていません' : p.eolr ? 'EOLRが揃っていません' : 'EOとセンターが揃っていません');
@@ -1897,6 +1900,7 @@ function endQuiz() {
 // SB 手順入力で「手数」を隠す設定のときは、問題文の最短手数(QSTM n手 / STM m手)を消す
 const promptText = (p) => {
   // 『選んだ手順だけ』で最短+1手の手順を選んでいるケースは、問題文もその手数にする(2026-12-25)
+  if (p.eolrb && quiz && quiz.cfg.lrbPromote) return `EOLRbを揃える手順を入力(揃えばどの手順でも正解、最短は QSTM ${p.optQ}手、最初の AUF は数えない)`;
   if (p.eolrb && lrbStrictOn(p)) {
     const ch = lrbChosen(p.lrbCaseId, p.lrbCenter);
     const alt = LRB_ALTS.find(([k]) => ch.rep[k] && ch.rep[k].sols.includes(ch.alg));
