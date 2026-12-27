@@ -1185,10 +1185,13 @@ function lrbMoveKind(ms) {
   return only('UM') ? '<M,U> だけ' : only('UMRr') ? 'r・R 込み' : only('UMRrF') ? 'F 込み' : only('UMRrFf') ? 'f 込み' : `${f.filter((x) => !'UM'.includes(x)).join(' ')} を使う`;
 }
 // 練習のボタン: いつもの U' U M' M に、自分の手順で使う手を足す(『選んだ手順だけ』なら選んだ手順の手だけ)
+// 解答の表にある手順すべて(最短・最短+1手・r・R / F 込み / f 込み・自分の手順)
+const lrbTableAlgs = (p) => [...p.lseSols, ...(p.p1 ? p.p1.sols : []), ...LRB_ALTS.flatMap(([k]) => (p[k] ? p[k].sols : [])), ...lrbMyAlgs(p)];
 const EXTRA_ORDER = ['R', 'r', 'F', 'f', 'L', 'l', 'D', 'd', 'B', 'b', 'S', 'E', 'u'];
 function padMovesOf(p) {
   if (!p.eolrb || p.lrbCaseId == null) return p.padMoves;
-  const src = lrbStrictOn(p) ? [lrbChosen(p.lrbCaseId, p.lrbCenter).alg] : lrbMyAlgs(p);
+  // 「未確認のケースを練習」は表のどの手順でも正解なので、表の手順で使う手のボタンを全部出す
+  const src = quiz && quiz.cfg.lrbPromote ? lrbTableAlgs(p) : lrbStrictOn(p) ? [lrbChosen(p.lrbCaseId, p.lrbCenter).alg] : lrbMyAlgs(p);
   const used = new Set();
   for (const a of src) for (const m of parseAlg(a)) used.add(m[0]);
   return [...p.padMoves, ...EXTRA_ORDER.filter((f) => used.has(f)).flatMap((f) => [f, `${f}'`])];
@@ -1541,13 +1544,14 @@ function answerSeq(btn) {
     const chosenMy = !!(ch && lrbMyBodies(ch.rep).includes(lrbBody(chosen)));
     const chosenAlt = !!(ch && !lrbMuList(ch.rep).includes(chosen));
     const other = chosen != null && done && !same && (shortest || chosenP1 || chosenMy || chosenAlt || mine);
-    // 「未確認のケースを練習」では、表にない手順・最短でない手順でも揃えば正解(ユーザー要望 2026-12-27)
+    // 「未確認のケースを練習」では、表の手順なら選んでいなくても正解(表にない手順は不正解、ユーザー指定 2026-12-27)
     const free = !!quiz.cfg.lrbPromote;
-    const ok = free ? done : chosen != null ? same : shortest || mine;
-    quiz.okVia = ok && (chosenMy || (!shortest && mine)) ? '自分の手順' : ok && free && !shortest ? `揃いました(最短は QSTM ${p.optQ}手)` : '';
+    const inTable = free && done && lrbTableAlgs(p).some((a) => lrbBody(a) === lrbBody(quiz.seq));
+    const ok = free ? shortest || inTable : chosen != null ? same : shortest || mine;
+    quiz.okVia = ok && (chosenMy || (!shortest && mine)) ? '自分の手順' : ok && free && !shortest ? '表の手順' : '';
     app.querySelector('#seq').classList.add(ok ? 'correct' : 'wrong');
     hidePad();
-    settle(ok, btn.getBoundingClientRect(), other ? `${shortest ? '最短ですが、' : ''}選んだ手順(${u2p(lrbBody(chosen))})と違います` : done ? '揃いましたが最短ではありません' : p.eolrb ? 'EOLRbが揃っていません' : p.eolr ? 'EOLRが揃っていません' : 'EOとセンターが揃っていません');
+    settle(ok, btn.getBoundingClientRect(), other ? `${shortest ? '最短ですが、' : ''}選んだ手順(${u2p(lrbBody(chosen))})と違います` : done && free ? '揃いましたが表にない手順です' : done ? '揃いましたが最短ではありません' : p.eolrb ? 'EOLRbが揃っていません' : p.eolr ? 'EOLRが揃っていません' : 'EOとセンターが揃っていません');
     return;
   }
   // STM・QSTM のどちらかで最短なら正解。揃っていても両方で手数が多ければ不正解
@@ -1900,7 +1904,7 @@ function endQuiz() {
 // SB 手順入力で「手数」を隠す設定のときは、問題文の最短手数(QSTM n手 / STM m手)を消す
 const promptText = (p) => {
   // 『選んだ手順だけ』で最短+1手の手順を選んでいるケースは、問題文もその手数にする(2026-12-25)
-  if (p.eolrb && quiz && quiz.cfg.lrbPromote) return `EOLRbを揃える手順を入力(揃えばどの手順でも正解、最短は QSTM ${p.optQ}手、最初の AUF は数えない)`;
+  if (p.eolrb && quiz && quiz.cfg.lrbPromote) return `EOLRbを揃える手順を入力(解答の表にある手順ならどれでも正解、最短は QSTM ${p.optQ}手、最初の AUF は数えない)`;
   if (p.eolrb && lrbStrictOn(p)) {
     const ch = lrbChosen(p.lrbCaseId, p.lrbCenter);
     const alt = LRB_ALTS.find(([k]) => ch.rep[k] && ch.rep[k].sols.includes(ch.alg));
