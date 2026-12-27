@@ -373,13 +373,15 @@ export function setEolrbMem(id, on) {
 }
 // EOLRb のケースごとの解答記録 eolrbHist[id] = [[時刻, 正解なら1, ミリ秒]](直近 20 件)。印の自動切替に使う
 export const eolrbHist = () => (data.eolrbHist ||= {});
-export function recordEolrbCase(id, ok, ms) {
+// promote: 印のないケースを正解したら覚え中にする(学習の「未確認のケースを練習」、ユーザー要望 2026-12-27)
+export function recordEolrbCase(id, ok, ms, promote = false) {
   const arr = (eolrbHist()[id] ||= []);
   const now = Date.now();
   arr.push([now, ok ? 1 : 0, Math.round(ms || 0)]);
   if (arr.length > 20) arr.splice(0, arr.length - 20);
   const st = data.settings;
   let change = null;
+  if (promote && ok && !eolrbMem()[id] && !eolrbLearning()[id]) { setEolrbLearning(id, true); return 'started'; }
   if (st.lrbAutoOn !== false) {
     const mem = eolrbMem(), lrn = eolrbLearning();
     if (lrn[id]) {
