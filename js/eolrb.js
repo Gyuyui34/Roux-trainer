@@ -314,10 +314,30 @@ export function eolrGroups() {
   GROUPS = { list: groups, of };
   return GROUPS;
 }
-// ケースの代表の形(AUF なし)。center: 'u' | 'd'
-export function eolrbCaseProblem(id, center = 'u') {
-  const y = caseY(id, center === 'd' ? 2 : 0);
-  return y < 0 ? null : problemOf(y);
+// ケースの代表の形(AUF なし)。center: 'u' | 'd'。k: 代表の形から U を k 回まわした形で出す(EO の種類ごとの一覧用)
+export function eolrbCaseProblem(id, center = 'u', k = 0) {
+  let y = caseY(id, center === 'd' ? 2 : 0);
+  if (y < 0) return null;
+  for (let i = 0; i < k; i++) y = step(y, 0);
+  return problemOf(y);
+}
+// EO の種類ごとの一覧(ユーザー要望 2026-12-30): U 面の悪いエッジが決まった位置に来るように U を回す回数。
+// 上1=UF、上2(隣)=UF・UL、上2(向かい)=UF・UB、上3=UF・UL・UR(UB だけ合う)。上0・上4 は回さない。
+// 合う回し方が 2 つ以上なら 0 → 1(U) → 3(U') → 2(U2) の順で選ぶ。返り値 { k, ul, ur }(回した後の UL・UR エッジの位置)
+const EO_CANON = { 1: [1, 0, 0, 0], 2: { a: [1, 0, 1, 0], o: [1, 1, 0, 0] }, 3: [1, 0, 1, 1] };
+export function eoAufOf(id) {
+  let y = caseY(id, 0);
+  const at = [];
+  for (let k = 0; k < 4; k++) { at.push(y); y = step(y, 0); }
+  const info = (k) => { const s = decR(at[k] >> 2); return { k, ul: EDGE_POS[s.perm.indexOf(UL)], ur: EDGE_POS[s.perm.indexOf(UR)], bad: badOf(s) }; };
+  const b0 = info(0).bad, u = b0[0] + b0[1] + b0[2] + b0[3];
+  let want = EO_CANON[u];
+  if (u === 2) want = want[(b0[0] && b0[1]) || (b0[2] && b0[3]) ? 'o' : 'a'];
+  for (const k of [0, 1, 3, 2]) {
+    const r = info(k);
+    if (!want || want.every((v, i) => v === r.bad[i])) return { k, ul: r.ul, ur: r.ur };
+  }
+  return { k: 0, ul: info(0).ul, ur: info(0).ur };
 }
 // 選んだケースから出題: センター(U/D)と最初の AUF はランダム(揃っている形になる AUF は除く)
 function genEolrbCase(ids) {

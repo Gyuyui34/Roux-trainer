@@ -8,7 +8,7 @@ import { applyAlg, solved, parseAlg, invertAlg, STICKERS, FACES, stickerAt } fro
 import { Player, u2p, invMove } from './player.js';
 import { EDGE_POS, BAD_COUNTS, START_LENS, eoCount, solvesEo } from './lse.js';
 import { LR_BAD_COUNTS, EOLR_LENS, eolrCount, solvesEolr } from './eolr.js';
-import { eolrbLens, eolrbCount, solvesEolrb, eolrbCases, eolrbCaseProblem, fullScramble, eolrGroups, judgeEolrbAlg, solvesEolrbAny, EO_TYPES, eoTypeName } from './eolrb.js';
+import { eolrbLens, eolrbCount, solvesEolrb, eolrbCases, eolrbCaseProblem, fullScramble, eolrGroups, judgeEolrbAlg, solvesEolrbAny, EO_TYPES, eoTypeName, eoAufOf } from './eolrb.js';
 
 const app = document.getElementById('app');
 const modalRoot = document.getElementById('modal-root');
@@ -1141,7 +1141,7 @@ function lrbMarkPicked(p) {
   const key = lrbPickKey(p.lrbCaseId, p.lrbCenter), pick = S.eolrbPick()[key] || {};
   const rep = eolrbCaseProblem(p.lrbCaseId, p.lrbCenter);
   const shown = lrbMode(rep, key);
-  const bodyOf = (k) => { const list = lrbRepList(rep, k); return lrbBody(list.includes(pick[k]) ? pick[k] : list[0] || ''); };
+  const bodyOf = (k) => { const list = lrbRepList(rep, k), b = pick[k] != null ? lrbBody(pick[k]) : null; return lrbBody(list.find((x) => lrbBody(x) === b) || list[0] || ''); };
   const bodies = {};
   app.querySelectorAll('.soltab tr[data-alg]').forEach((tr) => {
     const k = lrbKind(tr);
@@ -2248,7 +2248,11 @@ function eolrbLearnList(cfg) {
   if (o.sort === 'eo') {
     // EO の種類ごと(ユーザー要望 2026-12-30): 種類の順 → いつもの順。種類ごとに新しいページから(12 個ずつ)、見出しを付ける
     const T = new Map(EO_TYPES.map((t, i) => [t.k, i]));
-    list.sort((p, q) => T.get(p.eo) - T.get(q.eo) || p.no - q.no);
+    // 種類の中は、悪いエッジが決まった位置に来るように U を回した形で UL → UR の位置 → 最短手数 の順(ユーザー要望 2026-12-30)
+    const P = (x) => EDGE_POS.indexOf(x);
+    list.forEach((c) => { c.eoAuf ||= eoAufOf(c.id); });
+    list.sort((p, q) => T.get(p.eo) - T.get(q.eo) || P(p.eoAuf.ul) - P(q.eoAuf.ul) || P(p.eoAuf.ur) - P(q.eoAuf.ur) || lrbLen(p, o.center) - lrbLen(q, o.center) || p.no - q.no);
+    list.eoTurn = true;
     list.eoGrp = list.map((c) => c.eo);
     list.pageStarts = [];
     list.forEach((c, i) => {
@@ -2328,14 +2332,20 @@ const lrbPickKey = (id, center) => (center === 'd' ? `${id}d` : String(id));
 const lrbMode = (p, id) => { const m = (S.eolrbPick()[id] || {}).m; return m && m !== 'mu' && p[m] ? m : 'mu'; };
 const lrbAltAlg = (p, id) => {
   const m = lrbMode(p, id), list = m === 'mu' ? lrbMuList(p) : p[m].sols, a = (S.eolrbPick()[id] || {})[m];
-  return list.includes(a) ? a : list[0];
+  // 選んだ手順は最初の AUF を除いた本体で探す(EO の種類ごとの一覧では U を回した形で出すので AUF が変わる)
+  if (a == null) return list[0];
+  const b = lrbBody(a);
+  return list.find((x) => lrbBody(x) === b) || list[0];
 };
 const lrbAltBtns = (c, center) => {
-  const p = eolrbCaseProblem(c.id, center), on = lrbMode(p, lrbPickKey(c.id, center));
+  const p = lrbCaseP(c, center), on = lrbMode(p, lrbPickKey(c.id, center));
   const bs = LRB_ALTS.filter(([k]) => p[k]).map(([k, n]) => `<button class="lrrb ${k} ${on === k ? 'on' : ''}" data-m="${k}">${n}で ${p[k].q}手</button>`);
   return bs.length ? `<div class="lrrbs">${bs.join('')}</div>` : '';
 };
-const lrbSub = (c) => `UL→${c.ul} UR→${c.ur} ・ 悪い${c.bad}個${c.bad ? `(${c.badPos.join(' ')})` : ''} ・ EOLR No.${eolrGroups().of.get(c.id).g.no}`;
+// EO の種類ごとの一覧では、悪いエッジが決まった位置に来るように U を回した形で見せる(手順の最初の AUF もその形に合わせる)
+const lrbTurned = (c) => !!(learn && learn.list && learn.list.eoTurn && c.eoAuf);
+const lrbCaseP = (c, center) => eolrbCaseProblem(c.id, center, lrbTurned(c) ? c.eoAuf.k : 0);
+const lrbSub = (c) => `UL→${lrbTurned(c) ? c.eoAuf.ul : c.ul} UR→${lrbTurned(c) ? c.eoAuf.ur : c.ur} ・ 悪い${c.bad}個${c.bad ? `(${c.badPos.join(' ')})` : ''} ・ EOLR No.${eolrGroups().of.get(c.id).g.no}`;
 
 function renderEolrbLearn() {
   stopLearnPlayers();
@@ -2404,7 +2414,7 @@ function renderEolrbLearn() {
   const cells = [...app.querySelectorAll('.lcell')];
   const entries = new Map();
   items.forEach((c, i) => {
-    const p = eolrbCaseProblem(c.id, center);
+    const p = lrbCaseP(c, center);
     const view = newLearnView(cells[i].querySelector('.lscene'), 0.5);
     view.setHints(LRB_HINTS(p.colors));
     const pl = new Player(view, { sound: false, label: cells[i].querySelector('.lcap') }).load(p.colors, p.highlight, lrbAltAlg(p, lrbPickKey(c.id, center)));
@@ -2461,7 +2471,7 @@ function renderEolrbDetail() {
   const idx = learn.detail;
   const c = list[idx];
   const center = learn.center || lrbLearn(cfg).center;
-  const p = eolrbCaseProblem(c.id, center);
+  const p = lrbCaseP(c, center);
   const mem = S.eolrbMem(), lrn = S.eolrbLearning();
   const memIds = eolrbCases().filter((x) => mem[x.id]).map((x) => x.id);
   const lrnIds = eolrbCases().filter((x) => lrn[x.id]).map((x) => x.id);
