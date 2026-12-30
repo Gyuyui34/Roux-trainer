@@ -586,3 +586,6 @@ tr.total td { border-top: 1px solid var(--line); }
 .lghead { grid-column: 1 / -1; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; padding: 6px 4px 0; border-top: 1px solid var(--line); margin-top: 4px; }
 .lghead:first-child { border-top: 0; margin-top: 0; }
 @media (min-width: 560px) { .lgrid.g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+/* EO の種類のチップ: 悪いエッジの数ごとに行を分ける */
+.chips .eotbr { flex-basis: 100%; height: 0; }
+.lghead .eoprac { margin-left: auto; padding: 4px 10px; font-size: 13px; }

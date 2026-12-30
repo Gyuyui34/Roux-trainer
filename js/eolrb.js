@@ -118,6 +118,29 @@ export function plusOne(y, want = 40) {
   return { q: L, sols: sortSols(out, want) };
 }
 
+// EO の種類(ユーザー要望 2026-12-30): 向きが悪いエッジを U 面 4 か所(UF UB UL UR)と D 面 2 か所(DF DB)に分けて数え、
+// U 面に 2 本のときは隣どうし(adj)か向かい合わせ(opp)かも分ける。U を回しても変わらないので、ケース(AUF 違いはまとめる)ごとに決まる。
+// bad は EDGE_POS の順の 0/1
+export const EO_TYPES = [
+  { k: '0', u: 0, d: 0, name: 'すべて合う' },
+  { k: '1-1', u: 1, d: 1, name: '上1・下1' },
+  { k: '2a-0', u: 2, d: 0, name: '上2(隣)' },
+  { k: '2o-0', u: 2, d: 0, name: '上2(向かい)' },
+  { k: '0-2', u: 0, d: 2, name: '下2' },
+  { k: '3-1', u: 3, d: 1, name: '上3・下1' },
+  { k: '4-0', u: 4, d: 0, name: '上4' },
+  { k: '2a-2', u: 2, d: 2, name: '上2(隣)・下2' },
+  { k: '2o-2', u: 2, d: 2, name: '上2(向かい)・下2' },
+  { k: '4-2', u: 4, d: 2, name: '6本すべて' },
+];
+export function eoTypeOf(bad) {
+  const u = bad[0] + bad[1] + bad[2] + bad[3], d = bad[4] + bad[5];
+  if (!u && !d) return '0';
+  const pair = u === 2 ? ((bad[0] && bad[1]) || (bad[2] && bad[3]) ? 'o' : 'a') : '';
+  return `${u}${pair}-${d}`;
+}
+export const eoTypeName = (k) => (EO_TYPES.find((t) => t.k === k) || {}).name || k;
+
 // 出題条件は EOLR と同じ形: { by: 'len', len } / { by: 'pos', counts, pos, ul, ur }
 export const LRB_BAD_COUNTS = LR_BAD_COUNTS;
 function matchY(y, o) {
@@ -127,6 +150,7 @@ function matchY(y, o) {
   const s = decR(y >> 2), bad = badOf(s);
   const n = bad.reduce((p, b) => p + b, 0);
   if (o.counts && !o.counts.includes(n)) return false;
+  if (o.types && !o.types.includes(eoTypeOf(bad))) return false;
   if (o.pos && !EDGE_POS.every((p, i) => !o.pos[p] || (o.pos[p] === 'bad') === !!bad[i])) return false;
   if (o.ul && !o.ul.includes(EDGE_POS[s.perm.indexOf(UL)])) return false;
   if (o.ur && !o.ur.includes(EDGE_POS[s.perm.indexOf(UR)])) return false;
@@ -252,7 +276,7 @@ export function eolrbCases() {
       const yu = caseY(id, 0), yd = caseY(id, 2);
       if (yu < 0 || yd < 0) continue;
       const bad = badOf(decR(yu >> 2)).reduce((p, b) => p + b, 0);
-      out.push({ id, ul: EDGE_POS[ulp], ur: EDGE_POS[urp], bad, badPos: EDGE_POS.filter((_, i) => (ob >> i) & 1), lenU: D[yu], lenD: D[yd] });
+      out.push({ id, ul: EDGE_POS[ulp], ur: EDGE_POS[urp], bad, eo: eoTypeOf(EDGE_POS.map((_, i) => (ob >> i) & 1)), badPos: EDGE_POS.filter((_, i) => (ob >> i) & 1), lenU: D[yu], lenD: D[yd] });
     }
   }
   const order = (c) => EDGE_POS.indexOf(c.ul) * 6 + EDGE_POS.indexOf(c.ur);

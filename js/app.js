@@ -8,7 +8,7 @@ import { applyAlg, solved, parseAlg, invertAlg, STICKERS, FACES, stickerAt } fro
 import { Player, u2p, invMove } from './player.js';
 import { EDGE_POS, BAD_COUNTS, START_LENS, eoCount, solvesEo } from './lse.js';
 import { LR_BAD_COUNTS, EOLR_LENS, eolrCount, solvesEolr } from './eolr.js';
-import { eolrbLens, eolrbCount, solvesEolrb, eolrbCases, eolrbCaseProblem, fullScramble, eolrGroups, judgeEolrbAlg, solvesEolrbAny } from './eolrb.js';
+import { eolrbLens, eolrbCount, solvesEolrb, eolrbCases, eolrbCaseProblem, fullScramble, eolrGroups, judgeEolrbAlg, solvesEolrbAny, EO_TYPES, eoTypeName } from './eolrb.js';
 
 const app = document.getElementById('app');
 const modalRoot = document.getElementById('modal-root');
@@ -135,6 +135,8 @@ function practiceCfg() {
   if (!['len', 'pos'].includes(cfg.lrbBy)) cfg.lrbBy = 'len';
   if (!Array.isArray(cfg.lrbCounts) || !cfg.lrbCounts.length) cfg.lrbCounts = [...LR_BAD_COUNTS];
   if (!cfg.lrbPos || typeof cfg.lrbPos !== 'object') cfg.lrbPos = {};
+  // EO の種類(複数可、全部 = 問わない)。練習は lrbTypes、学習一覧は lrbLTypes
+  for (const k of ['lrbTypes', 'lrbLTypes']) if (!Array.isArray(cfg[k]) || !cfg[k].length) cfg[k] = EO_TYPES.map((t) => t.k);
   // EOLRb の表は大きいので、EOLRb を選んだときだけ作る
   if (cfg.menu === 'eolrb' && !eolrbLens().includes(cfg.lrbLen)) cfg.lrbLen = 8;
   if (cfg.sbMax - cfg.sbMin < 3) { cfg.sbMin = Math.min(cfg.sbMin, 6); cfg.sbMax = cfg.sbMin + 3; }
@@ -354,6 +356,7 @@ function bindOpts(cfg, update, rerender) {
       update({ [kit.pos]: pos });
     };
     if ($('#eoposreset')) $('#eoposreset').onclick = () => update({ [kit.pos]: {} });
+    if ($('#eotype')) $('#eotype').onclick = (e) => { const b = e.target.closest('[data-t]'); if (b) update({ [kit.types]: toggleEoType(cfg[kit.types], b.dataset.t) }); };
     for (const [id, key] of [['#lrul', kit.ul], ['#lrur', kit.ur]]) {
       const el = $(id);
       if (el) el.onclick = (e) => {
@@ -588,11 +591,32 @@ const SB_GAP = 3;
 const algFor = (c, slot) => S.customAlg(c.name, slot) || c.alg;
 const algOf = (c) => algFor(c, S.get().settings.algSlot);
 
+// EO の種類のチップ(複数可、問わない = 全部)。向きが悪いエッジを U 面(上)と D 面(下)に分けて数える(ユーザー要望 2026-12-30)
+function eoTypeChips(id, cur) {
+  const any = cur.length === EO_TYPES.length;
+  let last = -1;
+  const chips = EO_TYPES.map((t) => {
+    const n = t.u + t.d, br = n !== last && last >= 0 ? '<span class="eotbr"></span>' : '';
+    last = n;
+    return `${br}<button class="chip ${!any && cur.includes(t.k) ? 'on' : ''}" data-t="${t.k}">${t.name}</button>`;
+  });
+  return `<div class="opt"><span class="sub">EOの種類(複数可、向きが悪いエッジの数を上=U面・下=D面で)</span>
+      <div class="chips" id="${id}"><button class="chip ${any ? 'on' : ''}" data-t="*">問わない</button>${chips.join('')}</div></div>`;
+}
+// 問わない → 全部。問わない状態から押したらそれだけ。全部外れたら問わないに戻す
+function toggleEoType(cur, v) {
+  const ALL = EO_TYPES.map((t) => t.k);
+  if (v === '*') return ALL;
+  const set = cur.length === ALL.length ? new Set() : new Set(cur);
+  set.has(v) ? set.delete(v) : set.add(v);
+  return set.size ? ALL.filter((x) => set.has(x)) : ALL;
+}
+
 // LSE EO と EOLR の出題条件: 最短手数(QSTM) か、向きが悪いエッジの数と位置(EOLR は UL・UR エッジの位置も)
 const EO_KIT = {
   lseEo: { name: 'LSE EO', by: 'eoBy', len: 'eoLen', counts: 'eoCounts', pos: 'eoPos', COUNTS: BAD_COUNTS, LENS: () => START_LENS, count: eoCount },
   eolr: { name: 'EOLR', by: 'lrBy', len: 'lrLen', counts: 'lrCounts', pos: 'lrPos', ul: 'lrUL', ur: 'lrUR', COUNTS: LR_BAD_COUNTS, LENS: () => EOLR_LENS, count: eolrCount },
-  eolrb: { name: 'EOLRb', by: 'lrbBy', len: 'lrbLen', counts: 'lrbCounts', pos: 'lrbPos', ul: 'lrbUL', ur: 'lrbUR', COUNTS: LR_BAD_COUNTS, LENS: eolrbLens, count: eolrbCount },
+  eolrb: { name: 'EOLRb', by: 'lrbBy', len: 'lrbLen', counts: 'lrbCounts', pos: 'lrbPos', ul: 'lrbUL', ur: 'lrbUR', COUNTS: LR_BAD_COUNTS, LENS: eolrbLens, count: eolrbCount, types: 'lrbTypes' },
 };
 const allOrNull = (list) => (list.length === EDGE_POS.length ? null : list);
 function lseEoCond(cfg) {
@@ -601,14 +625,15 @@ function lseEoCond(cfg) {
   if (cfg[k.by] === 'len') return { by: 'len', len: cfg[k.len] };
   const c = { by: 'pos', counts: cfg[k.counts].length === k.COUNTS.length ? null : cfg[k.counts], pos: cfg[k.pos] };
   if (k.ul) { c.ul = allOrNull(cfg[k.ul]); c.ur = allOrNull(cfg[k.ur]); }
+  if (k.types && cfg[k.types].length < EO_TYPES.length) c.types = cfg[k.types];
   return c;
 }
 function lseEoLabel(cfg) {
   const c = lseEoCond(cfg);
-  if (c.by === 'cases') return c.cases.length === 1 ? `ケース No.${eolrbCaseNo(c.cases[0])}` : `覚えた${c.cases.length}ケース`;
+  if (c.by === 'cases') return c.cases.length === 1 ? `ケース No.${eolrbCaseNo(c.cases[0])}` : cfg.lrbEo ? `EO ${eoTypeName(cfg.lrbEo)} ${c.cases.length}ケース` : `覚えた${c.cases.length}ケース`;
   if (c.by === 'len') return `QSTM ${c.len}手`;
   const bad = EDGE_POS.filter((p) => c.pos[p] === 'bad'), good = EDGE_POS.filter((p) => c.pos[p] === 'good');
-  const parts = [c.counts ? `悪い${c.counts.join('/')}個` : '', bad.length ? `悪い:${bad.join(',')}` : '', good.length ? `合う:${good.join(',')}` : '',
+  const parts = [c.types ? `EO ${c.types.map(eoTypeName).join('/')}` : '', c.counts ? `悪い${c.counts.join('/')}個` : '', bad.length ? `悪い:${bad.join(',')}` : '', good.length ? `合う:${good.join(',')}` : '',
     c.ul ? `UL→${c.ul.join('/')}` : '', c.ur ? `UR→${c.ur.join('/')}` : ''].filter(Boolean);
   return parts.length ? parts.join(' ・ ') : '条件なし';
 }
@@ -624,11 +649,12 @@ function lseEoOpts(cfg) {
       <div class="chips" id="${id}"><button class="chip ${any ? 'on' : ''}" data-pos="*">問わない</button>${EDGE_POS.map((p) => `<button class="chip ${!any && cfg[key].includes(p) ? 'on' : ''}" data-pos="${p}">${p}</button>`).join('')}</div></div>`;
   };
   return `<div class="opt"><span class="sub">出題条件</span>
-      <div class="chips" id="eoby">${[['len', '最短手数'], ['pos', lr ? 'EOとUL/URの位置' : 'EOの数と位置']].map(([v, l]) => `<button class="chip ${cfg[k.by] === v ? 'on' : ''}" data-by="${v}">${l}</button>`).join('')}</div></div>
+      <div class="chips" id="eoby">${[['len', '最短手数'], ['pos', lrb ? 'EOの種類・UL/URの位置' : lr ? 'EOとUL/URの位置' : 'EOの数と位置']].map(([v, l]) => `<button class="chip ${cfg[k.by] === v ? 'on' : ''}" data-by="${v}">${l}</button>`).join('')}</div></div>
     ${cfg[k.by] === 'len' ? `<div class="opt"><span class="sub">最短手数(QSTM)</span>
       <select id="eolen">${k.LENS().map((x) => `<option value="${x}" ${x === cfg[k.len] ? 'selected' : ''}>${x}手</option>`).join('')}</select></div>`
     : `<div class="opt"><span class="sub">向きが悪いエッジの数(複数可)</span>
       <div class="chips" id="eocnt"><button class="chip ${all ? 'on' : ''}" data-v="*">問わない</button>${k.COUNTS.map((x) => `<button class="chip ${!all && counts.includes(x) ? 'on' : ''}" data-v="${x}">${x}個</button>`).join('')}</div></div>
+    ${k.types ? eoTypeChips('eotype', cfg[k.types]) : ''}
     <div class="opt"><span class="sub">位置ごとの向き(タップで 問わない → 悪い → 合う)</span>
       <div class="chips" id="eopos">${EDGE_POS.map((p) => `<button class="chip eop ${pos[p] || ''}" data-pos="${p}">${p}${pos[p] ? ` ${posLabel[pos[p]]}` : ''}</button>`).join('')}<button class="chip" id="eoposreset">すべて問わない</button></div></div>
     ${lr ? lrChips('lrul', k.ul, 'UL') + lrChips('lrur', k.ur, 'UR') : ''}`}
@@ -2195,13 +2221,14 @@ const lrbLearn = (cfg) => ({
   counts: Array.isArray(cfg.lrbLCounts) && cfg.lrbLCounts.length ? cfg.lrbLCounts : [...LRB_COUNTS],
   mem: LRB_MEM[cfg.lrbLMem] ? cfg.lrbLMem : 'all',
   center: cfg.lrbLCenter === 'd' ? 'd' : 'u',
-  sort: ['len', 'eolr'].includes(cfg.lrbLSort) ? cfg.lrbLSort : 'std', // 並び順: std=悪い数→UL/UR位置→最短、len=手数の短い順(ユーザー要望 2026-12-14)
+  types: cfg.lrbLTypes && cfg.lrbLTypes.length ? cfg.lrbLTypes : EO_TYPES.map((t) => t.k),
+  sort: ['len', 'eolr', 'eo'].includes(cfg.lrbLSort) ? cfg.lrbLSort : 'std', // 並び順: std=悪い数→UL/UR位置→最短、len=手数の短い順(ユーザー要望 2026-12-14)
 });
 function eolrbLearnList(cfg) {
   const o = lrbLearn(cfg), mem = S.eolrbMem(), lrn = S.eolrbLearning();
   // まだ覚えていない = 覚えたの印がない(覚え中も入る)、覚え中 = 覚え中の印だけ、未確認 = ○も△もない(ユーザー要望 2026-12-23)
   const okMem = (id) => (o.mem === 'all' ? true : o.mem === 'none' ? !mem[id] && !lrn[id] : o.mem === 'learning' ? !!lrn[id] : (o.mem === 'done') === !!mem[id]);
-  const list = eolrbCases().filter((c) => o.counts.includes(c.bad) && okMem(c.id));
+  const list = eolrbCases().filter((c) => o.counts.includes(c.bad) && o.types.includes(c.eo) && okMem(c.id));
   // 手数の短い順: 一覧に出している形(センターU/D)の最短手数。同じ手数ならいつもの順
   if (o.sort === 'len') list.sort((p, q) => lrbLen(p, o.center) - lrbLen(q, o.center));
   if (o.sort === 'eolr') {
@@ -2218,11 +2245,22 @@ function eolrbLearnList(cfg) {
       n++;
     });
   }
+  if (o.sort === 'eo') {
+    // EO の種類ごと(ユーザー要望 2026-12-30): 種類の順 → いつもの順。種類ごとに新しいページから(12 個ずつ)、見出しを付ける
+    const T = new Map(EO_TYPES.map((t, i) => [t.k, i]));
+    list.sort((p, q) => T.get(p.eo) - T.get(q.eo) || p.no - q.no);
+    list.eoGrp = list.map((c) => c.eo);
+    list.pageStarts = [];
+    list.forEach((c, i) => {
+      const first = list.eoGrp.indexOf(c.eo);
+      if ((i - first) % LEARN_PER === 0) list.pageStarts.push(i);
+    });
+  }
   return list;
 }
 function eolrbLearnLabel(cfg) {
   const o = lrbLearn(cfg);
-  return [o.counts.length === LRB_COUNTS.length ? '' : `悪い${o.counts.join('/')}個`, o.mem === 'all' ? '' : LRB_MEM[o.mem], `センター${o.center === 'd' ? 'D' : 'U'}面`, o.sort === 'len' ? '手数の短い順' : o.sort === 'eolr' ? 'EOLRのケースごと' : ''].filter(Boolean).join(' ・ ');
+  return [o.counts.length === LRB_COUNTS.length ? '' : `悪い${o.counts.join('/')}個`, o.mem === 'all' ? '' : LRB_MEM[o.mem], `センター${o.center === 'd' ? 'D' : 'U'}面`, o.types.length < EO_TYPES.length ? `EO ${o.types.map(eoTypeName).join('/')}` : '', o.sort === 'len' ? '手数の短い順' : o.sort === 'eolr' ? 'EOLRのケースごと' : o.sort === 'eo' ? 'EOの種類ごと' : ''].filter(Boolean).join(' ・ ');
 }
 function eolrbLearnOpts(cfg) {
   const st = S.get().settings;
@@ -2231,12 +2269,13 @@ function eolrbLearnOpts(cfg) {
   const chip = (attr, v, on, label) => `<button class="chip ${on ? 'on' : ''}" data-${attr}="${v}">${label}</button>`;
   return `<div class="opt"><span class="sub">悪いエッジの数(複数可)</span>
       <div class="chips" id="lrbcnt">${chip('v', '*', o.counts.length === LRB_COUNTS.length, '問わない')}${LRB_COUNTS.map((n) => chip('v', n, o.counts.length < LRB_COUNTS.length && o.counts.includes(n), `${n}個`)).join('')}</div></div>
+    ${eoTypeChips('lrbtype', o.types)}
     <div class="opt"><span class="sub">表示するケース</span>
       <div class="chips" id="lrbmem">${Object.entries(LRB_MEM).map(([k, v]) => chip('mem', k, o.mem === k, v)).join('')}</div></div>
     <div class="opt"><span class="sub">一覧で見せる形(U面センター)</span>
       <div class="chips" id="lrbcenter">${chip('c', 'u', o.center === 'u', 'U面')}${chip('c', 'd', o.center === 'd', 'D面')}</div></div>
     <div class="opt"><span class="sub">並び順</span>
-      <div class="chips" id="lrbsort">${chip('s', 'std', o.sort === 'std', '悪いエッジの数の順')}${chip('s', 'len', o.sort === 'len', '手数の短い順')}${chip('s', 'eolr', o.sort === 'eolr', 'EOLRのケースごと')}</div></div>
+      <div class="chips" id="lrbsort">${chip('s', 'std', o.sort === 'std', '悪いエッジの数の順')}${chip('s', 'len', o.sort === 'len', '手数の短い順')}${chip('s', 'eolr', o.sort === 'eolr', 'EOLRのケースごと')}${chip('s', 'eo', o.sort === 'eo', 'EOの種類ごと')}</div></div>
     <div class="opt"><span class="sub">練習の正解(手順入力)</span>
       <div class="chips" id="lrbstrict">${chip('st', 'off', !st.lrbStrict, '最短ならどの手順でも')}${chip('st', 'on', !!st.lrbStrict, '選んだ手順だけ')}</div>
       ${st.lrbStrict ? '<div class="sub">ケースごとに選んだ手順(一覧に表示する手順。&lt;M,U&gt;・最短+1手・r・R・F 込み・f 込み・自分の手順から選べます。詳細の表や練習の解答画面で、行をタップして選びます。選んでいなければ表の一番上)と同じ手順だけを正解にします。最初の AUF と、U2・U2\' の向きは問いません。</div>' : ''}</div>
@@ -2249,7 +2288,7 @@ function eolrbLearnOpts(cfg) {
       <div class="autorow"><span>覚え中に戻す</span><div class="chips" id="lrbback">${[0, 2, 3].map((n) => chip('b', n, st.lrbAutoBack === n, n ? `${n}回続けて不正解` : '戻さない')).join('')}</div></div>
       <div class="sub">覚え中のケースは、直近${st.lrbAutoN}回がすべて正解で、正解した日が${st.lrbAutoDays}日以上${st.lrbAutoSec ? `、どれも${st.lrbAutoSec}秒以内` : ''}になると「覚えた」になります。${st.lrbAutoBack ? `覚えたケースを${st.lrbAutoBack}回続けて間違えると「覚え中」に戻ります。` : ''}答えを見た回は不正解として数えます。</div></div>`}</div>
     <div class="sub">表示するケース: ${eolrbLearnList(cfg).length}ケース ・ 覚えた ${nMem} / ${eolrbCases().length}ケース</div>
-    <div class="sub desc">EOLRbの全960ケースを並べ、QSTM最短の手順で揃うアニメーションを流します。最初にUを回すだけの違い(AUF)と、U面センターがU面かD面かは同じケースにまとめ、コーナーが揃った向きで表示します。並び順は 悪いエッジの数 → UL・URの位置 → 最短手数 です(『手数の短い順』にすると最短手数の順、同じ手数ならこの順)。『EOLRのケースごと』にすると、コーナーを見なければ同じ EOLR のケース(エッジだけを U で回すと移り合うケース。ふつうは4つ、U2 で同じ形になるものは2つ、U で同じ形になるものは1つ)をまとめて、EOLR の最短手数の順に並べます。ケースをタップすると解答例を詳しく見られ、「覚えた」の印を付けたり、そのケースを練習したりできます。</div>`;
+    <div class="sub desc">EOLRbの全960ケースを並べ、QSTM最短の手順で揃うアニメーションを流します。最初にUを回すだけの違い(AUF)と、U面センターがU面かD面かは同じケースにまとめ、コーナーが揃った向きで表示します。並び順は 悪いエッジの数 → UL・URの位置 → 最短手数 です(『手数の短い順』にすると最短手数の順、同じ手数ならこの順)。『EOLRのケースごと』にすると、コーナーを見なければ同じ EOLR のケース(エッジだけを U で回すと移り合うケース。ふつうは4つ、U2 で同じ形になるものは2つ、U で同じ形になるものは1つ)をまとめて、EOLR の最短手数の順に並べます。『EOの種類ごと』にすると、向きが悪いエッジが上(U面)と下(D面)に何本あるか(上に2本なら隣どうしか向かい合わせか)で分けて並べ、種類ごとにまとめて練習できます。ケースをタップすると解答例を詳しく見られ、「覚えた」の印を付けたり、そのケースを練習したりできます。</div>`;
 }
 function bindEolrbLearnOpts(cfg, update) {
   const $ = (s) => app.querySelector(s);
@@ -2265,6 +2304,7 @@ function bindEolrbLearnOpts(cfg, update) {
   };
   $('#lrbmem').onclick = (e) => { const b = e.target.closest('[data-mem]'); if (b) update({ lrbLMem: b.dataset.mem }); };
   $('#lrbcenter').onclick = (e) => { const b = e.target.closest('[data-c]'); if (b) update({ lrbLCenter: b.dataset.c }); };
+  $('#lrbtype').onclick = (e) => { const b = e.target.closest('[data-t]'); if (b) update({ lrbLTypes: toggleEoType(o.types, b.dataset.t) }); };
   $('#lrbsort').onclick = (e) => { const b = e.target.closest('[data-s]'); if (b) update({ lrbLSort: b.dataset.s }); };
   // 印の自動切替の設定(記録と一緒に保存・同期)
   const setAuto = (patch) => { S.updateSettings(patch); render(); };
@@ -2310,7 +2350,17 @@ function renderEolrbLearn() {
   const pager = (id) => (pages > 1 ? `<div class="pager" id="${id}"><button data-pg="-1" ${learn.page ? '' : 'disabled'}>‹ 前へ</button><span class="sub">${learn.page + 1} / ${pages} ページ</span><button data-pg="1" ${learn.page < pages - 1 ? '' : 'disabled'}>次へ ›</button></div>` : '');
   // EOLR のケースごと: まとまりの最初のケースの前に見出し(グリッドの 1 行全部)を入れる
   const grp = list.grp;
+  const eoGrp = list.eoGrp;
+  const eoHead = (c, i) => {
+    const k = start + i;
+    if (i > 0 && eoGrp[k - 1] === c.eo) return '';
+    const n = eoGrp.filter((x) => x === c.eo).length, first = eoGrp.indexOf(c.eo);
+    const t = EO_TYPES.find((x) => x.k === c.eo);
+    const cont = k > first ? `(続き ${k - first + 1}〜${Math.min(first + n, pageEnd(learn, learn.page)) - first})` : '';
+    return `<div class="lghead"><b>${t.name}</b><span class="sub">悪い${t.u + t.d}個 ・ ${n}ケース${cont}</span><button class="chip eoprac" data-eo="${c.eo}">この${n}ケースを練習</button></div>`;
+  };
   const head = (c, i) => {
+    if (eoGrp) return eoHead(c, i);
     if (!grp || (i > 0 && grp[start + i - 1] === grp[start + i])) return '';
     const { g } = eolrGroups().of.get(c.id);
     const n = list.slice(start + i).findIndex((x) => eolrGroups().of.get(x.id).g !== g);
@@ -2330,6 +2380,10 @@ function renderEolrbLearn() {
     ${pager('pgbot')}
     <div class="sub" style="text-align:center;margin-top:6px">キューブをタップすると詳しく見られます。<span class="kbdnote"><br>キーボード: I J K L(矢印)で選ぶ、Enter で開く、M で覚えた、N で覚え中、, . でページ</span></div>`;
   app.querySelector('#lclose').onclick = () => { closeLearnState(); render(); };
+  // EO の種類ごと: 見出しのボタンで、一覧に出ているその種類のケースをまとめて練習(ユーザー要望 2026-12-30)
+  app.querySelectorAll('.eoprac').forEach((b) => {
+    b.onclick = () => { stopLearnPlayers(); startQuiz('practice', { ...cfg, menu: 'eolrb', lrbCases: list.filter((c) => c.eo === b.dataset.eo).map((c) => c.id), lrbPromote: false, lrbEo: b.dataset.eo }); };
+  });
   // 一覧でも ⭕覚えた / 🔺覚え中 の印を付け外しできる(ユーザー要望 2026-12-10, 12-14)。画面は作り直さずボタンだけ変える
   const syncMarks = (cell, id) => {
     cell.querySelector('.lmemb').classList.toggle('on', !!S.eolrbMem()[id]);
@@ -2461,7 +2515,7 @@ function renderEolrbDetail() {
   app.querySelector('#lback').onclick = () => { learn.page = pageOf(learn, idx); learn.detail = null; learn.detailStop = undefined; learn.center = null; render(); };
   app.querySelector('#lprev').onclick = () => go(-1);
   app.querySelector('#lnext').onclick = () => go(1);
-  const practice = (ids, promote = false) => { stopLearnPlayers(); startQuiz('practice', { ...cfg, menu: 'eolrb', lrbCases: ids, lrbPromote: promote }); };
+  const practice = (ids, promote = false) => { stopLearnPlayers(); startQuiz('practice', { ...cfg, menu: 'eolrb', lrbCases: ids, lrbPromote: promote, lrbEo: null }); };
   app.querySelector('#lpractice').onclick = () => practice([c.id]);
   app.querySelector('#lpracnew').onclick = () => { if (newIds.length) practice(newIds, true); };
   app.querySelector('#lpracmem').onclick = () => { if (memIds.length) practice(memIds); };
